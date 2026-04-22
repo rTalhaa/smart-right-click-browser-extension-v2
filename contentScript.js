@@ -518,8 +518,9 @@
         return;
       }
 
-      elements.newsStatus.textContent = `${providerLabel} Active filters: ${activeFilterLabel}.`;
-      elements.drawerStatus.textContent = `${providerLabel} Active filters: ${activeFilterLabel}.`;
+      const providerPrefix = providerLabel ? `${providerLabel} ` : "";
+      elements.newsStatus.textContent = `${providerPrefix}Active filters: ${activeFilterLabel}.`;
+      elements.drawerStatus.textContent = `${providerPrefix}Active filters: ${activeFilterLabel}.`;
       elements.resultCount.hidden = false;
       elements.resultCount.textContent = `${articles.length} result${articles.length === 1 ? "" : "s"}`;
       renderArticles(articles);
