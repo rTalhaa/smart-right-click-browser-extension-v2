@@ -25,6 +25,8 @@
   let activeCandidateIndex = 0;
   let selectedCandidate = null;
   let latestEntityRequestToken = 0;
+  let latestSummaryData = null;
+  let latestCardFields = [];
   const newsFilters = {
     timeRange: "7d",
     highQuality: false
@@ -42,6 +44,8 @@
   function renderOverlay(payload) {
     removeExistingOverlay();
     resetCandidateState();
+    latestSummaryData = null;
+    latestCardFields = [];
 
     const root = document.createElement("div");
     root.id = ROOT_ID;
@@ -164,6 +168,12 @@
           <main class="srcbe-main srcbe-card">
             <p class="srcbe-kicker">Description</p>
             <h2 id="srcbe-description-title">Loading description...</h2>
+            <div class="srcbe-quick-actions" role="toolbar" aria-label="Quick actions">
+              <button id="srcbe-copy-summary" class="srcbe-action-button" type="button">Copy Summary</button>
+              <button id="srcbe-open-wiki" class="srcbe-action-button" type="button">Open Wiki</button>
+              <button id="srcbe-rescan-news" class="srcbe-action-button" type="button">Rescan</button>
+            </div>
+            <p id="srcbe-action-feedback" class="srcbe-action-feedback" aria-live="polite"></p>
             <div id="srcbe-description-text" class="srcbe-description">Please wait while we resolve the best matching source.</div>
           </main>
         </div>
@@ -193,6 +203,10 @@
     elements.imageFallback = root.querySelector("#srcbe-image-fallback");
     elements.dataBody = root.querySelector("#srcbe-data-body");
     elements.descriptionTitle = root.querySelector("#srcbe-description-title");
+    elements.copySummaryButton = root.querySelector("#srcbe-copy-summary");
+    elements.openWikiButton = root.querySelector("#srcbe-open-wiki");
+    elements.rescanNewsButton = root.querySelector("#srcbe-rescan-news");
+    elements.actionFeedback = root.querySelector("#srcbe-action-feedback");
     elements.descriptionText = root.querySelector("#srcbe-description-text");
     elements.scanButton = root.querySelector("#srcbe-scan-button");
     elements.rangeButtons = root.querySelectorAll(".srcbe-range-button");
@@ -214,6 +228,9 @@
 
     elements.closeDrawer.addEventListener("click", closeNewsDrawer);
     elements.scanButton.addEventListener("click", scanNews);
+    elements.copySummaryButton.addEventListener("click", copySummaryToClipboard);
+    elements.openWikiButton.addEventListener("click", openResolvedWikiPage);
+    elements.rescanNewsButton.addEventListener("click", rescanNews);
     elements.rangeButtons.forEach((button) => {
       button.addEventListener("click", handleTimeRangeChange);
     });
@@ -233,6 +250,7 @@
 
     document.addEventListener("keydown", handleKeydown);
     updateFilterUiState();
+    updateQuickActionState();
   }
 
   async function loadEntityDetails(text) {
@@ -392,13 +410,20 @@
   }
 
   function renderSummary(summary) {
-    elements.descriptionTitle.textContent = summary && summary.title ? summary.title : currentPayload.text;
-    elements.descriptionText.textContent = summary && summary.summary ? summary.summary : "No Wikipedia summary found for this selection.";
+    latestSummaryData = {
+      title: summary && summary.title ? summary.title : currentPayload.text,
+      summary: summary && summary.summary ? summary.summary : "No Wikipedia summary found for this selection."
+    };
+    elements.descriptionTitle.textContent = latestSummaryData.title;
+    elements.descriptionText.textContent = latestSummaryData.summary;
+    updateQuickActionState();
   }
 
   function renderEntityCard(card, text) {
     renderCardImage(card && card.imageUrl, card && card.fallbackImageUrl);
     renderDataRows(card && card.fields, text);
+    latestCardFields = Array.isArray(card && card.fields) ? card.fields : [];
+    updateQuickActionState();
   }
 
   function renderCardImage(imageUrl, fallbackImageUrl) {
@@ -491,10 +516,10 @@
     const filterLabel = buildFilterStatusLabel(newsFilters);
     openNewsDrawer();
     elements.scanButton.disabled = true;
+    elements.rescanNewsButton.disabled = true;
     elements.newsStatus.textContent = `Scanning negative-news signals (${filterLabel})...`;
     elements.drawerStatus.textContent = `Scanning negative-news signals (${filterLabel})...`;
-    elements.newsList.replaceChildren();
-    elements.resultCount.hidden = true;
+    resetNewsResultsState();
 
     try {
       const response = await sendMessage({
@@ -530,7 +555,13 @@
       elements.drawerStatus.textContent = `${error.message || "Unable to fetch news right now."} (${filterLabel})`;
     } finally {
       elements.scanButton.disabled = false;
+      elements.rescanNewsButton.disabled = false;
     }
+  }
+
+  function resetNewsResultsState() {
+    elements.newsList.replaceChildren();
+    elements.resultCount.hidden = true;
   }
 
   function handleTimeRangeChange(event) {
@@ -565,6 +596,106 @@
     const range = filters && typeof filters.timeRange === "string" ? filters.timeRange : "7d";
     const qualityLabel = filters && filters.highQuality ? "trusted sources" : "all sources";
     return `${range}, ${qualityLabel}`;
+  }
+
+  async function copySummaryToClipboard() {
+    const payload = buildClipboardPayload();
+
+    if (!payload) {
+      setQuickActionFeedback("Nothing to copy yet.");
+      return;
+    }
+
+    try {
+      await writeClipboard(payload);
+      setQuickActionFeedback("Summary copied.");
+    } catch (error) {
+      console.error("Copy summary failed:", error);
+      setQuickActionFeedback("Copy failed. Clipboard permission may be blocked.");
+    }
+  }
+
+  function buildClipboardPayload() {
+    const title = latestSummaryData && latestSummaryData.title ? latestSummaryData.title.trim() : "";
+    const summary = latestSummaryData && latestSummaryData.summary ? latestSummaryData.summary.trim() : "";
+    const keyFields = latestCardFields
+      .filter((field) => field && field.label && field.value)
+      .filter((field) => String(field.label).toLowerCase() !== "entity query")
+      .slice(0, 6)
+      .map((field) => `- ${field.label}: ${field.value}`);
+
+    if (!title && !summary && !keyFields.length) {
+      return "";
+    }
+
+    return [
+      `Title: ${title || currentPayload.text || "Not available"}`,
+      "",
+      `Summary: ${summary || "No summary available."}`,
+      "",
+      "Key Fields:",
+      keyFields.length ? keyFields.join("\n") : "- Not available"
+    ].join("\n");
+  }
+
+  async function writeClipboard(value) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      await navigator.clipboard.writeText(value);
+      return;
+    }
+
+    const helper = document.createElement("textarea");
+    helper.value = value;
+    helper.setAttribute("readonly", "readonly");
+    helper.style.position = "fixed";
+    helper.style.top = "-9999px";
+    document.body.append(helper);
+    helper.select();
+    document.execCommand("copy");
+    helper.remove();
+  }
+
+  function openResolvedWikiPage() {
+    const wikiUrl = buildResolvedWikiUrl();
+
+    if (!wikiUrl) {
+      setQuickActionFeedback("No resolved wiki page is available yet.");
+      return;
+    }
+
+    window.open(wikiUrl, "_blank", "noopener,noreferrer");
+  }
+
+  function buildResolvedWikiUrl() {
+    const title = latestSummaryData && latestSummaryData.title ? latestSummaryData.title.trim() : "";
+
+    if (!title) {
+      return "";
+    }
+
+    return `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/\s+/g, "_"))}`;
+  }
+
+  function rescanNews() {
+    setQuickActionFeedback("Rescanning news with current filters...");
+    resetNewsResultsState();
+    scanNews();
+  }
+
+  function updateQuickActionState() {
+    const hasSummary = Boolean(latestSummaryData && latestSummaryData.summary);
+    const hasWiki = Boolean(buildResolvedWikiUrl());
+    elements.copySummaryButton.disabled = !hasSummary;
+    elements.openWikiButton.disabled = !hasWiki;
+    elements.rescanNewsButton.disabled = !currentPayload || !currentPayload.text;
+  }
+
+  function setQuickActionFeedback(message) {
+    if (!elements.actionFeedback) {
+      return;
+    }
+
+    elements.actionFeedback.textContent = message || "";
   }
 
   function renderArticles(articles) {
