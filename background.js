@@ -551,7 +551,7 @@ function buildBaseEntityCard(text, imageUrl = "", entityType = ENTITY_TYPE_LABEL
     imageUrl,
     fallbackImageUrl: "",
     fields: [
-      { label: "Entity query", value: text || FALLBACK_VALUE, tone: "query" }
+      { label: "Entity query", value: text || FALLBACK_VALUE, tone: "query", sourceUrl: "" }
     ]
   };
 }
@@ -618,22 +618,24 @@ function hasAnyClaim(entity, propertyIds) {
 async function buildEntityFields(text, entity, profile) {
   const schema = getCardSchema(profile.kind);
   const labelsMap = await fetchLabelsForSchema(entity, schema);
-  const fields = [{ label: "Entity query", value: text || FALLBACK_VALUE, tone: "query" }];
+  const fields = [{ label: "Entity query", value: text || FALLBACK_VALUE, tone: "query", sourceUrl: "" }];
 
   for (const definition of schema) {
-    const value = extractFieldValue(entity, definition, labelsMap);
+    const fieldData = extractFieldData(entity, definition, labelsMap);
+    const value = fieldData.value;
 
     if (value) {
       fields.push({
         label: definition.label,
         value,
-        tone: definition.tone || ""
+        tone: definition.tone || "",
+        sourceUrl: fieldData.sourceUrl || ""
       });
     }
   }
 
   if (fields.length === 1 && profile.label !== ENTITY_TYPE_LABELS.other) {
-    fields.push({ label: "Type", value: profile.label });
+    fields.push({ label: "Type", value: profile.label, sourceUrl: "" });
   }
 
   return fields;
@@ -732,27 +734,145 @@ async function fetchLabelsForSchema(entity, schema) {
   return fetchWikidataLabels(ids);
 }
 
-function extractFieldValue(entity, definition, labelsMap) {
+function extractFieldData(entity, definition, labelsMap) {
   switch (definition.kind) {
     case "aliases":
-      return extractAliases(entity);
+      return { value: extractAliases(entity), sourceUrl: "" };
     case "children":
-      return extractChildren(entity);
+      return extractChildrenFieldData(entity);
     case "coordinate":
-      return extractCoordinateValue(entity, definition.propertyId);
+      return extractCoordinateFieldData(entity, definition.propertyId);
     case "date":
-      return extractDateValue(entity, definition.propertyId);
+      return extractDateFieldData(entity, definition.propertyId);
     case "label":
-      return extractLabelField(entity, definition.propertyId, labelsMap, definition.max || 3);
+      return extractLabelFieldData(entity, definition.propertyId, labelsMap, definition.max || 3);
     case "quantity":
-      return extractQuantityValue(entity, definition.propertyId, labelsMap);
+      return extractQuantityFieldData(entity, definition.propertyId, labelsMap);
     case "string":
-      return extractStringValue(entity, definition.propertyId);
+      return extractStringFieldData(entity, definition.propertyId);
     case "url":
-      return extractUrlValue(entity, definition.propertyId);
+      return extractUrlFieldData(entity, definition.propertyId);
     default:
-      return "";
+      return { value: "", sourceUrl: "" };
   }
+}
+
+function extractDateFieldData(entity, propertyId) {
+  const claim = getBestClaims(entity, propertyId)[0];
+  const value = extractClaimValue(claim);
+  const time = value && typeof value.time === "string" ? value.time : "";
+
+  return {
+    value: formatWikiDate(time),
+    sourceUrl: buildStatementUrl(entity, claim)
+  };
+}
+
+function extractLabelFieldData(entity, propertyId, labelsMap, maxItems = 3) {
+  const claims = getBestClaims(entity, propertyId).slice(0, maxItems);
+  const labels = claims
+    .map(extractWikibaseIdFromClaim)
+    .filter(Boolean)
+    .map((id) => labelsMap[id] || id)
+    .filter(Boolean);
+
+  return {
+    value: joinUnique(labels),
+    sourceUrl: buildStatementUrl(entity, claims[0])
+  };
+}
+
+function extractQuantityFieldData(entity, propertyId, labelsMap) {
+  const claim = getBestClaims(entity, propertyId)[0];
+  const value = extractClaimValue(claim);
+
+  if (!value || typeof value.amount !== "string") {
+    return { value: "", sourceUrl: "" };
+  }
+
+  const amount = formatQuantityAmount(value.amount);
+  const unitId = extractUnitId(value.unit);
+  const unitLabel = unitId ? labelsMap[unitId] : "";
+
+  return {
+    value: unitLabel ? `${amount} ${unitLabel}` : amount,
+    sourceUrl: buildStatementUrl(entity, claim)
+  };
+}
+
+function extractCoordinateFieldData(entity, propertyId) {
+  const claim = getBestClaims(entity, propertyId)[0];
+  const value = extractClaimValue(claim);
+
+  if (!value || typeof value.latitude !== "number" || typeof value.longitude !== "number") {
+    return { value: "", sourceUrl: "" };
+  }
+
+  return {
+    value: `${formatCoordinate(value.latitude, "N", "S")}, ${formatCoordinate(value.longitude, "E", "W")}`,
+    sourceUrl: buildStatementUrl(entity, claim)
+  };
+}
+
+function extractStringFieldData(entity, propertyId, maxItems = 3) {
+  const claims = getBestClaims(entity, propertyId).slice(0, maxItems);
+  const values = claims
+    .map(extractClaimValue)
+    .map(formatPrimitiveClaimValue)
+    .filter(Boolean);
+
+  return {
+    value: joinUnique(values),
+    sourceUrl: buildStatementUrl(entity, claims[0])
+  };
+}
+
+function extractChildrenFieldData(entity) {
+  const countClaim = getBestClaims(entity, "P1971")[0];
+
+  if (countClaim && countClaim.mainsnak && countClaim.mainsnak.datavalue) {
+    const amount = countClaim.mainsnak.datavalue.value && countClaim.mainsnak.datavalue.value.amount;
+
+    if (amount) {
+      return {
+        value: amount.replace("+", ""),
+        sourceUrl: buildStatementUrl(entity, countClaim)
+      };
+    }
+  }
+
+  const childClaims = getBestClaims(entity, "P40");
+
+  return {
+    value: childClaims.length ? String(childClaims.length) : "",
+    sourceUrl: buildStatementUrl(entity, childClaims[0])
+  };
+}
+
+function extractUrlFieldData(entity, propertyId) {
+  const claim = getBestClaims(entity, propertyId)[0];
+
+  if (!claim || !claim.mainsnak || !claim.mainsnak.datavalue) {
+    return { value: "", sourceUrl: "" };
+  }
+
+  const value = claim.mainsnak.datavalue.value;
+
+  return {
+    value: typeof value === "string" ? value : "",
+    sourceUrl: buildStatementUrl(entity, claim)
+  };
+}
+
+function buildStatementUrl(entity, claim) {
+  const entityId = entity && typeof entity.id === "string" ? entity.id.trim() : "";
+  const claimId = claim && typeof claim.id === "string" ? claim.id.trim() : "";
+
+  if (!entityId || !claimId) {
+    return "";
+  }
+
+  return `https://www.wikidata.org/wiki/${encodeURIComponent(entityId)}#${encodeURIComponent(claimId)}`;
 }
 
 function extractCommonsImageUrl(entity) {
