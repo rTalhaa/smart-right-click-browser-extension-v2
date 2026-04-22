@@ -129,8 +129,11 @@ Never commit real API keys.
 5. Verify each data-card row citation line:
    - `View source statement` opens Wikidata statement source in a new tab when available
    - `Source unavailable` appears when no statement source exists for the row
-6. Click `Scan Negative News` to open the overlay drawer and fetch news
-7. Press `Esc` to close picker first, then drawer/overlay
+6. Set news filters before scanning:
+   - time range: `24h`, `7d`, or `30d`
+   - source quality: `Trusted Sources` on/off
+7. Click `Scan Negative News` to open the overlay drawer and fetch news
+8. Press `Esc` to close picker first, then drawer/overlay
 
 ## Data Sources
 
@@ -153,6 +156,9 @@ Never commit real API keys.
 - Data-card rows with sources show `View source statement` links
 - Citation links open in a new tab and point to the exact Wikidata statement anchor
 - Rows without citation source show `Source unavailable`
+- User can change news scan range (`24h`, `7d`, `30d`) before scanning
+- Trusted source toggle changes news fetch behavior
+- Scan status text shows active filters for loading/results/empty/error states
 - Scan opens right-side drawer with animation
 - Drawer is scrollable and closable (`X`, backdrop, `Esc`)
 - News status shows provider usage
