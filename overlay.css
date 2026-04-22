@@ -366,7 +366,7 @@
 
 #smart-right-click-overlay-root .srcbe-card-data {
   display: grid !important;
-  grid-template-rows: auto auto auto !important;
+  grid-template-rows: auto auto minmax(0, 1fr) !important;
   align-content: stretch !important;
   min-height: 0 !important;
 }
@@ -447,7 +447,9 @@
 
 #smart-right-click-overlay-root .srcbe-table-wrap {
   margin-top: 12px !important;
-  overflow: hidden !important;
+  min-height: 0 !important;
+  max-height: min(34vh, 320px) !important;
+  overflow: auto !important;
   border: 1px solid rgba(197, 161, 255, 0.24) !important;
   border-radius: 16px !important;
   background: rgba(8, 5, 19, 0.52) !important;
