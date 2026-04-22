@@ -21,6 +21,8 @@
   const NO_SUMMARY_MESSAGE = "No Wikipedia summary found for this selection.";
   const elements = {};
   let currentPayload = null;
+  let latestEntityQueryText = "";
+  let latestEntityCandidate = null;
   let candidateList = [];
   let isPickerOpen = false;
   let activeCandidateIndex = 0;
@@ -47,6 +49,8 @@
     resetCandidateState();
     latestSummaryData = null;
     latestCardFields = [];
+    latestEntityQueryText = payload && payload.text ? payload.text : "";
+    latestEntityCandidate = null;
 
     const root = document.createElement("div");
     root.id = ROOT_ID;
@@ -106,6 +110,7 @@
         <div class="srcbe-status srcbe-status-hidden" id="srcbe-status" aria-live="polite">
           <span></span>
           <p>Gathering summary and entity details...</p>
+          <button id="srcbe-retry-entity" class="srcbe-inline-retry srcbe-inline-retry-hidden" type="button">Retry</button>
         </div>
 
         <div class="srcbe-layout">
@@ -148,8 +153,8 @@
               </div>
               <div class="srcbe-news-filters" role="group" aria-label="News scanner filters">
                 <div class="srcbe-time-range" role="group" aria-label="Time range">
-                  <button type="button" class="srcbe-range-button srcbe-range-button-active" data-range="24h">24h</button>
-                  <button type="button" class="srcbe-range-button" data-range="7d">7d</button>
+                  <button type="button" class="srcbe-range-button" data-range="24h">24h</button>
+                  <button type="button" class="srcbe-range-button srcbe-range-button-active" data-range="7d">7d</button>
                   <button type="button" class="srcbe-range-button" data-range="30d">30d</button>
                 </div>
                 <label class="srcbe-quality-toggle">
@@ -159,6 +164,7 @@
               </div>
               <p id="srcbe-news-filters-active" class="srcbe-news-filters-active"></p>
               <p id="srcbe-news-status">Scan runs only when triggered.</p>
+              <button id="srcbe-retry-news" class="srcbe-inline-retry srcbe-inline-retry-hidden" type="button">Retry News Scan</button>
               <button id="srcbe-scan-button" class="srcbe-scan-button" type="button">
                 <span>Scan Negative News</span>
                 <i aria-hidden="true"></i>
@@ -188,6 +194,7 @@
             <button class="srcbe-icon-button" id="srcbe-close-drawer" type="button" aria-label="Close news drawer">&times;</button>
           </div>
           <p id="srcbe-drawer-status" class="srcbe-drawer-status">Ready to scan.</p>
+          <button id="srcbe-retry-news-drawer" class="srcbe-inline-retry srcbe-inline-retry-hidden" type="button">Retry News Scan</button>
           <div id="srcbe-news-list" class="srcbe-news-list"></div>
         </aside>
       </section>
@@ -200,6 +207,7 @@
     elements.candidatePanel = root.querySelector("#srcbe-candidate-panel");
     elements.candidateList = root.querySelector("#srcbe-candidate-list");
     elements.status = root.querySelector("#srcbe-status");
+    elements.retryEntityButton = root.querySelector("#srcbe-retry-entity");
     elements.cardImage = root.querySelector("#srcbe-card-image");
     elements.imageFallback = root.querySelector("#srcbe-image-fallback");
     elements.dataBody = root.querySelector("#srcbe-data-body");
@@ -214,10 +222,12 @@
     elements.qualityToggle = root.querySelector("#srcbe-quality-toggle");
     elements.newsFiltersActive = root.querySelector("#srcbe-news-filters-active");
     elements.newsStatus = root.querySelector("#srcbe-news-status");
+    elements.retryNewsButton = root.querySelector("#srcbe-retry-news");
     elements.resultCount = root.querySelector("#srcbe-result-count");
     elements.newsDrawer = root.querySelector("#srcbe-news-drawer");
     elements.closeDrawer = root.querySelector("#srcbe-close-drawer");
     elements.drawerStatus = root.querySelector("#srcbe-drawer-status");
+    elements.retryNewsDrawerButton = root.querySelector("#srcbe-retry-news-drawer");
     elements.newsList = root.querySelector("#srcbe-news-list");
     enforceCardImageStyles();
   }
@@ -232,6 +242,9 @@
     elements.copySummaryButton.addEventListener("click", copySummaryToClipboard);
     elements.openWikiButton.addEventListener("click", openResolvedWikiPage);
     elements.rescanNewsButton.addEventListener("click", rescanNews);
+    elements.retryEntityButton.addEventListener("click", retryEntityFetch);
+    elements.retryNewsButton.addEventListener("click", retryNewsFetch);
+    elements.retryNewsDrawerButton.addEventListener("click", retryNewsFetch);
     elements.rangeButtons.forEach((button) => {
       button.addEventListener("click", handleTimeRangeChange);
     });
@@ -260,6 +273,11 @@
 
   async function loadEntityDetailsWithCandidate(text, candidate) {
     const requestToken = ++latestEntityRequestToken;
+    latestEntityQueryText = text || currentPayload.text || "";
+    latestEntityCandidate = candidate || null;
+    latestSummaryData = null;
+    latestCardFields = [];
+    setEntityLoadingState(true);
     setStatus("loading", "Gathering summary and entity details...");
 
     try {
@@ -279,6 +297,7 @@
 
       renderSummary(response.data.summary);
       renderEntityCard(response.data.card, text);
+      setEntityLoadingState(false);
       setStatus("success", "Analysis ready on this page.");
     } catch (error) {
       if (requestToken !== latestEntityRequestToken) {
@@ -286,7 +305,8 @@
       }
 
       console.error("Overlay entity load failed:", error);
-      setStatus("error", error.message || "Unable to fetch summary right now.");
+      setEntityLoadingState(false);
+      setStatus("error", error.message || "Unable to fetch summary right now.", { showRetry: true });
     }
   }
 
@@ -330,6 +350,24 @@
     }
 
     elements.root.classList.toggle("srcbe-awaiting-candidate", Boolean(enabled));
+  }
+
+  function setEntityLoadingState(isLoading) {
+    elements.root.classList.toggle("srcbe-entity-loading", Boolean(isLoading));
+
+    if (!isLoading) {
+      elements.descriptionTitle.classList.remove("srcbe-skeleton-text");
+      elements.descriptionText.classList.remove("srcbe-skeleton-block");
+      updateQuickActionState();
+      return;
+    }
+
+    elements.descriptionTitle.textContent = "Loading description...";
+    elements.descriptionText.textContent = "Loading summary...";
+    elements.descriptionTitle.classList.add("srcbe-skeleton-text");
+    elements.descriptionText.classList.add("srcbe-skeleton-block");
+    renderDataSkeletonRows();
+    updateQuickActionState();
   }
 
   function openCandidatePicker() {
@@ -417,6 +455,8 @@
     };
     elements.descriptionTitle.textContent = latestSummaryData.title;
     elements.descriptionText.textContent = latestSummaryData.summary;
+    elements.descriptionTitle.classList.remove("srcbe-skeleton-text");
+    elements.descriptionText.classList.remove("srcbe-skeleton-block");
     updateQuickActionState();
   }
 
@@ -489,6 +529,22 @@
     );
   }
 
+  function renderDataSkeletonRows() {
+    const fragment = document.createDocumentFragment();
+
+    for (let index = 0; index < 5; index += 1) {
+      const row = document.createElement("tr");
+      row.className = "srcbe-skeleton-row";
+      row.innerHTML = `
+        <td><span class="srcbe-skeleton-chip"></span></td>
+        <td><span class="srcbe-skeleton-line"></span></td>
+      `;
+      fragment.append(row);
+    }
+
+    elements.dataBody.replaceChildren(fragment);
+  }
+
   function buildCitationNode(field) {
     const sourceUrl = typeof field.sourceUrl === "string" ? field.sourceUrl.trim() : "";
     const wrapper = document.createElement("div");
@@ -518,9 +574,8 @@
     openNewsDrawer();
     elements.scanButton.disabled = true;
     elements.rescanNewsButton.disabled = true;
-    elements.newsStatus.textContent = `Scanning negative-news signals (${filterLabel})...`;
-    elements.drawerStatus.textContent = `Scanning negative-news signals (${filterLabel})...`;
-    resetNewsResultsState();
+    setNewsState("loading", `Scanning negative-news signals (${filterLabel})...`);
+    resetNewsResultsState(true);
 
     try {
       const response = await sendMessage({
@@ -539,30 +594,52 @@
       const activeFilterLabel = buildFilterStatusLabel(activeFilters);
 
       if (!articles.length) {
-        elements.newsStatus.textContent = `No negative-news style matches found (${activeFilterLabel}).`;
-        elements.drawerStatus.textContent = `No negative-news style matches found (${activeFilterLabel}).`;
+        resetNewsResultsState();
+        setNewsState("empty", `No negative-news style matches found (${activeFilterLabel}).`);
         return;
       }
 
       const providerPrefix = providerLabel ? `${providerLabel} ` : "";
-      elements.newsStatus.textContent = `${providerPrefix}Active filters: ${activeFilterLabel}.`;
-      elements.drawerStatus.textContent = `${providerPrefix}Active filters: ${activeFilterLabel}.`;
+      setNewsState("success", `${providerPrefix}Active filters: ${activeFilterLabel}.`);
       elements.resultCount.hidden = false;
       elements.resultCount.textContent = `${articles.length} result${articles.length === 1 ? "" : "s"}`;
       renderArticles(articles);
     } catch (error) {
       console.error("Overlay news scan failed:", error);
-      elements.newsStatus.textContent = `${error.message || "Unable to fetch news right now."} (${filterLabel})`;
-      elements.drawerStatus.textContent = `${error.message || "Unable to fetch news right now."} (${filterLabel})`;
+      resetNewsResultsState();
+      setNewsState("error", `${error.message || "Unable to fetch news right now."} (${filterLabel})`, { showRetry: true });
     } finally {
       elements.scanButton.disabled = false;
       elements.rescanNewsButton.disabled = false;
     }
   }
 
-  function resetNewsResultsState() {
+  function resetNewsResultsState(withSkeleton = false) {
     elements.newsList.replaceChildren();
     elements.resultCount.hidden = true;
+
+    if (withSkeleton) {
+      renderNewsSkeletonRows();
+    }
+  }
+
+  function renderNewsSkeletonRows() {
+    const fragment = document.createDocumentFragment();
+
+    for (let index = 0; index < 3; index += 1) {
+      const item = document.createElement("article");
+      item.className = "srcbe-article srcbe-article-skeleton";
+      item.innerHTML = `
+        <span class="srcbe-article-number">${String(index + 1).padStart(2, "0")}</span>
+        <div>
+          <div class="srcbe-skeleton-line srcbe-skeleton-line-wide"></div>
+          <div class="srcbe-skeleton-line"></div>
+        </div>
+      `;
+      fragment.append(item);
+    }
+
+    elements.newsList.replaceChildren(fragment);
   }
 
   function handleTimeRangeChange(event) {
@@ -691,9 +768,10 @@
       && latestSummaryData.summary
       && latestSummaryData.summary !== NO_SUMMARY_MESSAGE
     );
+    const isEntityLoading = elements.root.classList.contains("srcbe-entity-loading");
     const hasWiki = hasResolvedWiki && Boolean(buildResolvedWikiUrl());
-    elements.copySummaryButton.disabled = !hasSummary;
-    elements.openWikiButton.disabled = !hasWiki;
+    elements.copySummaryButton.disabled = !hasSummary || isEntityLoading;
+    elements.openWikiButton.disabled = !hasWiki || isEntityLoading;
     elements.rescanNewsButton.disabled = !currentPayload || !currentPayload.text;
   }
 
@@ -736,6 +814,20 @@
     });
 
     elements.newsList.replaceChildren(fragment);
+  }
+
+  function retryEntityFetch() {
+    const nextText = latestEntityQueryText || currentPayload.text || "";
+
+    if (!nextText) {
+      return;
+    }
+
+    loadEntityDetailsWithCandidate(nextText, latestEntityCandidate);
+  }
+
+  function retryNewsFetch() {
+    scanNews();
   }
 
   function openNewsDrawer() {
@@ -827,7 +919,7 @@
     });
   }
 
-  function setStatus(type, message) {
+  function setStatus(type, message, options = {}) {
     if (!elements.status) {
       return;
     }
@@ -835,6 +927,20 @@
     elements.status.classList.remove("srcbe-status-loading", "srcbe-status-success", "srcbe-status-error");
     elements.status.classList.add(`srcbe-status-${type}`);
     elements.status.querySelector("p").textContent = message;
+    elements.retryEntityButton.classList.toggle("srcbe-inline-retry-hidden", !options.showRetry);
+  }
+
+  function setNewsState(type, message, options = {}) {
+    elements.newsStatus.textContent = message;
+    elements.drawerStatus.textContent = message;
+    elements.newsList.dataset.state = type;
+    elements.newsStatus.classList.remove("srcbe-state-loading", "srcbe-state-success", "srcbe-state-empty", "srcbe-state-error");
+    elements.drawerStatus.classList.remove("srcbe-state-loading", "srcbe-state-success", "srcbe-state-empty", "srcbe-state-error");
+    elements.newsStatus.classList.add(`srcbe-state-${type}`);
+    elements.drawerStatus.classList.add(`srcbe-state-${type}`);
+    const showRetry = Boolean(options.showRetry);
+    elements.retryNewsButton.classList.toggle("srcbe-inline-retry-hidden", !showRetry);
+    elements.retryNewsDrawerButton.classList.toggle("srcbe-inline-retry-hidden", !showRetry);
   }
 
   function applyQueryTheme(text) {
