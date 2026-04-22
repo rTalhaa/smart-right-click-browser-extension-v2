@@ -187,7 +187,8 @@
 }
 
 #smart-right-click-overlay-root .srcbe-icon-button:focus-visible,
-#smart-right-click-overlay-root .srcbe-scan-button:focus-visible {
+#smart-right-click-overlay-root .srcbe-scan-button:focus-visible,
+#smart-right-click-overlay-root .srcbe-candidate-item:focus-visible {
   outline: 2px solid #dcc6ff !important;
   outline-offset: 2px !important;
 }
@@ -200,6 +201,71 @@
     var(--srcbe-panel-soft) !important;
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.32) !important;
   backdrop-filter: blur(8px) !important;
+}
+
+#smart-right-click-overlay-root .srcbe-candidate-panel {
+  border: 1px solid rgba(202, 167, 255, 0.24) !important;
+  border-radius: 14px !important;
+  background:
+    linear-gradient(150deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.014)),
+    rgba(24, 16, 44, 0.74) !important;
+  box-shadow: 0 18px 34px rgba(0, 0, 0, 0.25) !important;
+  padding: 10px 12px 12px !important;
+  transform: translateY(0) !important;
+  opacity: 1 !important;
+  transition: opacity 180ms ease, transform 180ms var(--srcbe-ease) !important;
+}
+
+#smart-right-click-overlay-root .srcbe-candidate-panel-hidden {
+  display: none !important;
+}
+
+#smart-right-click-overlay-root .srcbe-candidate-list {
+  display: grid !important;
+  gap: 8px !important;
+}
+
+#smart-right-click-overlay-root .srcbe-candidate-item {
+  width: 100% !important;
+  border: 1px solid rgba(197, 161, 255, 0.2) !important;
+  border-radius: 10px !important;
+  background: rgba(60, 40, 106, 0.25) !important;
+  color: inherit !important;
+  text-align: left !important;
+  cursor: pointer !important;
+  padding: 10px 12px !important;
+  transition: border-color 180ms ease, background 180ms ease, transform 160ms var(--srcbe-ease) !important;
+}
+
+#smart-right-click-overlay-root .srcbe-candidate-item:hover {
+  border-color: rgba(214, 177, 255, 0.45) !important;
+  background: rgba(82, 54, 140, 0.4) !important;
+  transform: translateY(-1px) !important;
+}
+
+#smart-right-click-overlay-root .srcbe-candidate-item-active {
+  border-color: rgba(231, 199, 255, 0.68) !important;
+  background:
+    linear-gradient(130deg, rgba(151, 82, 255, 0.42), rgba(102, 63, 188, 0.24)) !important;
+  box-shadow: 0 0 0 1px rgba(221, 188, 255, 0.22) inset !important;
+}
+
+#smart-right-click-overlay-root .srcbe-candidate-title {
+  display: block !important;
+  color: #f8f2ff !important;
+  font-size: 13px !important;
+  font-weight: 760 !important;
+  line-height: 1.3 !important;
+  overflow-wrap: anywhere !important;
+}
+
+#smart-right-click-overlay-root .srcbe-candidate-description {
+  display: block !important;
+  margin-top: 4px !important;
+  color: #c9bddf !important;
+  font-size: 12px !important;
+  line-height: 1.35 !important;
+  overflow-wrap: anywhere !important;
 }
 
 #smart-right-click-overlay-root .srcbe-status {
@@ -647,6 +713,10 @@
 
   #smart-right-click-overlay-root .srcbe-news-drawer {
     width: 100% !important;
+  }
+
+  #smart-right-click-overlay-root .srcbe-candidate-item {
+    padding: 10px !important;
   }
 }
 
