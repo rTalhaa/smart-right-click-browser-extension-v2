@@ -689,6 +689,51 @@
   overflow-wrap: anywhere !important;
 }
 
+#smart-right-click-overlay-root .srcbe-quick-actions {
+  margin-top: 14px !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+#smart-right-click-overlay-root .srcbe-action-button {
+  min-height: 34px !important;
+  padding: 0 12px !important;
+  border: 1px solid rgba(204, 165, 255, 0.4) !important;
+  border-radius: 10px !important;
+  background: rgba(30, 16, 58, 0.64) !important;
+  color: #ebe0ff !important;
+  font-family: inherit !important;
+  font-size: 12px !important;
+  font-weight: 740 !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+}
+
+#smart-right-click-overlay-root .srcbe-action-button:hover {
+  border-color: rgba(239, 191, 255, 0.72) !important;
+  background: rgba(54, 28, 101, 0.72) !important;
+}
+
+#smart-right-click-overlay-root .srcbe-action-button:focus-visible {
+  outline: 2px solid rgba(227, 203, 255, 0.78) !important;
+  outline-offset: 2px !important;
+}
+
+#smart-right-click-overlay-root .srcbe-action-button:disabled {
+  opacity: 0.55 !important;
+  cursor: default !important;
+}
+
+#smart-right-click-overlay-root .srcbe-action-feedback {
+  min-height: 17px !important;
+  margin: 8px 0 0 !important;
+  color: #cdbce8 !important;
+  font-size: 11px !important;
+  font-weight: 680 !important;
+  line-height: 1.25 !important;
+}
+
 #smart-right-click-overlay-root .srcbe-description {
   margin-top: 16px !important;
   max-width: 72ch !important;
