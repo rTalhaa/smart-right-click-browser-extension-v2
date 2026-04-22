@@ -28,6 +28,23 @@ try {
 const MENU_ID = "analyze-selection";
 const MENU_TITLE = "Analyze Selection";
 const FALLBACK_VALUE = "Not available";
+const NEWS_TIME_RANGE_TO_DAYS = {
+  "24h": 1,
+  "7d": 7,
+  "30d": 30
+};
+const TRUSTED_NEWS_DOMAINS = [
+  "reuters.com",
+  "apnews.com",
+  "bbc.com",
+  "nytimes.com",
+  "wsj.com",
+  "bloomberg.com",
+  "ft.com",
+  "theguardian.com",
+  "washingtonpost.com",
+  "npr.org"
+];
 const summaryCache = new Map();
 const wikidataCache = new Map();
 const labelCache = new Map();
@@ -121,7 +138,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === "SMART_RIGHT_CLICK_SCAN_NEWS") {
-    fetchNegativeNews(message.text || "")
+    fetchNegativeNews(message.text || "", message.filters || {})
       .then((data) => sendResponse({ ok: true, data }))
       .catch((error) => {
         console.error("Negative news request failed:", error);
@@ -1102,7 +1119,8 @@ function formatWikiDate(time) {
   }).format(date);
 }
 
-async function fetchNegativeNews(text) {
+async function fetchNegativeNews(text, filtersInput) {
+  const filters = normalizeNewsFilters(filtersInput);
   const providers = getConfiguredNewsProviders();
 
   if (!providers.length) {
@@ -1114,7 +1132,7 @@ async function fetchNegativeNews(text) {
   const providerResults = await Promise.all(
     providers.map(async (provider) => {
       try {
-        const articles = await provider.fetch(text);
+        const articles = await provider.fetch(text, filters);
         return { name: provider.name, articles, error: null };
       } catch (error) {
         console.warn(`${provider.name} failed during aggregate fetch.`, error);
@@ -1140,15 +1158,20 @@ async function fetchNegativeNews(text) {
   return {
     articles: mergeArticlesWithProviderAttribution(providerResults).slice(0, 8),
     providersUsed,
-    providerErrors
+    providerErrors,
+    filters: {
+      timeRange: filters.timeRange,
+      highQuality: filters.highQuality
+    }
   };
 }
 
-async function fetchFromGNews(text) {
+async function fetchFromGNews(text, filters) {
   const url = new URL("https://gnews.io/api/v4/search");
   url.searchParams.set("q", buildNegativeNewsQuery(text));
   url.searchParams.set("lang", "en");
-  url.searchParams.set("max", "5");
+  url.searchParams.set("max", "8");
+  url.searchParams.set("from", buildIsoFromDate(filters.days));
   url.searchParams.set("apikey", getConfigValue("GNEWS_API_KEY"));
 
   const response = await fetch(url.toString());
@@ -1160,23 +1183,28 @@ async function fetchFromGNews(text) {
   const data = await response.json();
   const articles = Array.isArray(data.articles) ? data.articles : [];
 
-  return articles
+  const normalized = articles
     .map((article) => ({
       title: article.title,
       url: article.url,
       source: article.source && article.source.name,
       publishedAt: article.publishedAt
     }))
-    .filter(isValidArticle)
-    .slice(0, 5);
+    .filter(isValidArticle);
+
+  return applyQualityFilter(normalized, filters).slice(0, 5);
 }
 
-async function fetchFromNewsApi(text) {
+async function fetchFromNewsApi(text, filters) {
   const url = new URL("https://newsapi.org/v2/everything");
   url.searchParams.set("q", buildNegativeNewsQuery(text));
   url.searchParams.set("language", "en");
-  url.searchParams.set("pageSize", "5");
+  url.searchParams.set("pageSize", "8");
   url.searchParams.set("sortBy", "relevancy");
+  url.searchParams.set("from", buildIsoFromDate(filters.days));
+  if (filters.highQuality) {
+    url.searchParams.set("domains", TRUSTED_NEWS_DOMAINS.join(","));
+  }
   url.searchParams.set("apiKey", getConfigValue("NEWS_API_KEY"));
 
   const response = await fetch(url.toString());
@@ -1193,15 +1221,16 @@ async function fetchFromNewsApi(text) {
 
   const articles = Array.isArray(data.articles) ? data.articles : [];
 
-  return articles
+  const normalized = articles
     .map((article) => ({
       title: article.title,
       url: article.url,
       source: article.source && article.source.name,
       publishedAt: article.publishedAt
     }))
-    .filter(isValidArticle)
-    .slice(0, 5);
+    .filter(isValidArticle);
+
+  return applyQualityFilter(normalized, filters).slice(0, 5);
 }
 
 function getConfiguredNewsProviders() {
@@ -1216,6 +1245,47 @@ function getConfiguredNewsProviders() {
   }
 
   return providers;
+}
+
+function normalizeNewsFilters(filtersInput) {
+  const timeRange = filtersInput && typeof filtersInput.timeRange === "string" ? filtersInput.timeRange.trim().toLowerCase() : "7d";
+  const normalizedTimeRange = NEWS_TIME_RANGE_TO_DAYS[timeRange] ? timeRange : "7d";
+
+  return {
+    timeRange: normalizedTimeRange,
+    days: NEWS_TIME_RANGE_TO_DAYS[normalizedTimeRange],
+    highQuality: Boolean(filtersInput && filtersInput.highQuality)
+  };
+}
+
+function buildIsoFromDate(days) {
+  const rangeDays = Number(days) || 7;
+  const fromDate = new Date(Date.now() - rangeDays * 24 * 60 * 60 * 1000);
+  return fromDate.toISOString();
+}
+
+function applyQualityFilter(articles, filters) {
+  if (!filters.highQuality) {
+    return articles;
+  }
+
+  return articles.filter((article) => isTrustedNewsDomain(getArticleHostname(article.url)));
+}
+
+function getArticleHostname(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./i, "").toLowerCase();
+  } catch (_error) {
+    return "";
+  }
+}
+
+function isTrustedNewsDomain(hostname) {
+  if (!hostname) {
+    return false;
+  }
+
+  return TRUSTED_NEWS_DOMAINS.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`));
 }
 
 function getConfigValue(key) {
