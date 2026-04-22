@@ -18,6 +18,7 @@
   window.__smartRightClickOverlayReady = true;
 
   const ROOT_ID = "smart-right-click-overlay-root";
+  const NO_SUMMARY_MESSAGE = "No Wikipedia summary found for this selection.";
   const elements = {};
   let currentPayload = null;
   let candidateList = [];
@@ -412,7 +413,7 @@
   function renderSummary(summary) {
     latestSummaryData = {
       title: summary && summary.title ? summary.title : currentPayload.text,
-      summary: summary && summary.summary ? summary.summary : "No Wikipedia summary found for this selection."
+      summary: summary && summary.summary ? summary.summary : NO_SUMMARY_MESSAGE
     };
     elements.descriptionTitle.textContent = latestSummaryData.title;
     elements.descriptionText.textContent = latestSummaryData.summary;
@@ -684,7 +685,13 @@
 
   function updateQuickActionState() {
     const hasSummary = Boolean(latestSummaryData && latestSummaryData.summary);
-    const hasWiki = Boolean(buildResolvedWikiUrl());
+    const hasResolvedWiki = Boolean(
+      latestSummaryData
+      && latestSummaryData.title
+      && latestSummaryData.summary
+      && latestSummaryData.summary !== NO_SUMMARY_MESSAGE
+    );
+    const hasWiki = hasResolvedWiki && Boolean(buildResolvedWikiUrl());
     elements.copySummaryButton.disabled = !hasSummary;
     elements.openWikiButton.disabled = !hasWiki;
     elements.rescanNewsButton.disabled = !currentPayload || !currentPayload.text;
