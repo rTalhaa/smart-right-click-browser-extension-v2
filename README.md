@@ -1,5 +1,5 @@
 # Smart Right-Click Browser Extension
-
+https://github.com/user-attachments/assets/e7e7b43e-3c1b-4a50-a7a7-f7cdecabc049
 Premium Manifest V3 extension for Chrome and Edge.
 
 Highlight text on any webpage -> right-click -> choose **Analyze Selection** -> open a cinematic same-page overlay with:
