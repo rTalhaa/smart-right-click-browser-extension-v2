@@ -20,6 +20,11 @@
   const ROOT_ID = "smart-right-click-overlay-root";
   const elements = {};
   let currentPayload = null;
+  let candidateList = [];
+  let isPickerOpen = false;
+  let activeCandidateIndex = 0;
+  let selectedCandidate = null;
+  let latestEntityRequestToken = 0;
 
   chrome.runtime.onMessage.addListener((message) => {
     if (!message || message.type !== "SMART_RIGHT_CLICK_SHOW_OVERLAY") {
@@ -32,6 +37,7 @@
 
   function renderOverlay(payload) {
     removeExistingOverlay();
+    resetCandidateState();
 
     const root = document.createElement("div");
     root.id = ROOT_ID;
@@ -46,7 +52,16 @@
       root.classList.add("srcbe-is-visible");
     });
 
+    startCandidateDiscovery(payload.text);
     loadEntityDetails(payload.text);
+  }
+
+  function resetCandidateState() {
+    candidateList = [];
+    isPickerOpen = false;
+    activeCandidateIndex = 0;
+    selectedCandidate = null;
+    latestEntityRequestToken = 0;
   }
 
   function buildOverlayMarkup(payload) {
@@ -66,6 +81,11 @@
           </div>
           <button class="srcbe-icon-button" type="button" aria-label="Close overlay" data-close-overlay>&times;</button>
         </header>
+
+        <section id="srcbe-candidate-panel" class="srcbe-candidate-panel srcbe-candidate-panel-hidden" aria-label="Entity suggestions">
+          <p class="srcbe-kicker">Possible Matches</p>
+          <div id="srcbe-candidate-list" class="srcbe-candidate-list" role="listbox" aria-label="Entity candidate options"></div>
+        </section>
 
         <div class="srcbe-status srcbe-status-hidden" id="srcbe-status" aria-live="polite">
           <span></span>
@@ -142,6 +162,9 @@
 
   function cacheElements(root) {
     elements.root = root;
+    elements.query = root.querySelector("#srcbe-query");
+    elements.candidatePanel = root.querySelector("#srcbe-candidate-panel");
+    elements.candidateList = root.querySelector("#srcbe-candidate-list");
     elements.status = root.querySelector("#srcbe-status");
     elements.cardImage = root.querySelector("#srcbe-card-image");
     elements.imageFallback = root.querySelector("#srcbe-image-fallback");
@@ -182,13 +205,23 @@
   }
 
   async function loadEntityDetails(text) {
+    await loadEntityDetailsWithCandidate(text, null);
+  }
+
+  async function loadEntityDetailsWithCandidate(text, candidate) {
+    const requestToken = ++latestEntityRequestToken;
     setStatus("loading", "Gathering summary and entity details...");
 
     try {
       const response = await sendMessage({
         type: "SMART_RIGHT_CLICK_GET_ENTITY",
-        text
+        text,
+        candidate
       });
+
+      if (requestToken !== latestEntityRequestToken) {
+        return;
+      }
 
       if (!response.ok) {
         throw new Error(response.error || "Unable to fetch summary right now.");
@@ -198,9 +231,118 @@
       renderEntityCard(response.data.card, text);
       setStatus("success", "Analysis ready on this page.");
     } catch (error) {
+      if (requestToken !== latestEntityRequestToken) {
+        return;
+      }
+
       console.error("Overlay entity load failed:", error);
       setStatus("error", error.message || "Unable to fetch summary right now.");
     }
+  }
+
+  async function startCandidateDiscovery(text) {
+    try {
+      const response = await sendMessage({
+        type: "SMART_RIGHT_CLICK_SEARCH_CANDIDATES",
+        text
+      });
+
+      if (!response.ok) {
+        throw new Error(response.error || "Unable to search candidates right now.");
+      }
+
+      const data = response.data || {};
+      candidateList = Array.isArray(data.candidates) ? data.candidates : [];
+
+      if (!data.shouldShowPicker || candidateList.length < 2) {
+        closeCandidatePicker();
+        return;
+      }
+
+      activeCandidateIndex = 0;
+      openCandidatePicker();
+      renderCandidateList();
+    } catch (error) {
+      console.warn("Candidate discovery skipped:", error);
+      closeCandidatePicker();
+    }
+  }
+
+  function openCandidatePicker() {
+    if (!elements.candidatePanel) {
+      return;
+    }
+
+    isPickerOpen = true;
+    elements.candidatePanel.classList.remove("srcbe-candidate-panel-hidden");
+  }
+
+  function closeCandidatePicker() {
+    if (!elements.candidatePanel) {
+      return;
+    }
+
+    isPickerOpen = false;
+    elements.candidatePanel.classList.add("srcbe-candidate-panel-hidden");
+    elements.candidateList.replaceChildren();
+  }
+
+  function renderCandidateList() {
+    if (!elements.candidateList) {
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+
+    candidateList.forEach((candidate, index) => {
+      const item = document.createElement("button");
+      const title = document.createElement("span");
+      const description = document.createElement("span");
+      const isActive = index === activeCandidateIndex;
+
+      item.type = "button";
+      item.className = `srcbe-candidate-item${isActive ? " srcbe-candidate-item-active" : ""}`;
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-selected", isActive ? "true" : "false");
+      item.addEventListener("click", () => {
+        selectCandidate(index);
+      });
+
+      title.className = "srcbe-candidate-title";
+      title.textContent = candidate.title || candidate.queryText || "Untitled";
+
+      description.className = "srcbe-candidate-description";
+      description.textContent = candidate.description || "No description available.";
+
+      item.append(title, description);
+      fragment.append(item);
+    });
+
+    elements.candidateList.replaceChildren(fragment);
+  }
+
+  function selectCandidate(index) {
+    const candidate = candidateList[index];
+
+    if (!candidate) {
+      return;
+    }
+
+    selectedCandidate = candidate;
+    activeCandidateIndex = index;
+    renderCandidateList();
+    closeCandidatePicker();
+
+    const nextText = candidate.queryText || candidate.title || currentPayload.text;
+
+    if (elements.query) {
+      elements.query.textContent = nextText;
+    }
+
+    loadEntityDetailsWithCandidate(nextText, {
+      wikibaseItemId: candidate.id || "",
+      queryText: nextText
+    });
   }
 
   function renderSummary(summary) {
@@ -379,16 +521,42 @@
   }
 
   function handleKeydown(event) {
-    if (event.key !== "Escape") {
-      return;
+    if (isPickerOpen) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        activeCandidateIndex = (activeCandidateIndex + 1) % candidateList.length;
+        renderCandidateList();
+        return;
+      }
+
+      if (event.key === "ArrowUp") {
+        event.preventDefault();
+        activeCandidateIndex = (activeCandidateIndex - 1 + candidateList.length) % candidateList.length;
+        renderCandidateList();
+        return;
+      }
+
+      if (event.key === "Enter") {
+        event.preventDefault();
+        selectCandidate(activeCandidateIndex);
+        return;
+      }
+
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeCandidatePicker();
+        return;
+      }
     }
 
-    if (elements.newsDrawer && elements.newsDrawer.classList.contains("srcbe-is-open")) {
-      closeNewsDrawer();
-      return;
-    }
+    if (event.key === "Escape") {
+      if (elements.newsDrawer && elements.newsDrawer.classList.contains("srcbe-is-open")) {
+        closeNewsDrawer();
+        return;
+      }
 
-    closeOverlay();
+      closeOverlay();
+    }
   }
 
   function sendMessage(message) {
