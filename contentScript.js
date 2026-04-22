@@ -25,6 +25,10 @@
   let activeCandidateIndex = 0;
   let selectedCandidate = null;
   let latestEntityRequestToken = 0;
+  const newsFilters = {
+    timeRange: "7d",
+    highQuality: false
+  };
 
   chrome.runtime.onMessage.addListener((message) => {
     if (!message || message.type !== "SMART_RIGHT_CLICK_SHOW_OVERLAY") {
@@ -137,6 +141,18 @@
                 <h2>Negative News</h2>
                 <span id="srcbe-result-count" class="srcbe-result-count" hidden></span>
               </div>
+              <div class="srcbe-news-filters" role="group" aria-label="News scanner filters">
+                <div class="srcbe-time-range" role="group" aria-label="Time range">
+                  <button type="button" class="srcbe-range-button srcbe-range-button-active" data-range="24h">24h</button>
+                  <button type="button" class="srcbe-range-button" data-range="7d">7d</button>
+                  <button type="button" class="srcbe-range-button" data-range="30d">30d</button>
+                </div>
+                <label class="srcbe-quality-toggle">
+                  <input id="srcbe-quality-toggle" type="checkbox">
+                  <span>Trusted Sources</span>
+                </label>
+              </div>
+              <p id="srcbe-news-filters-active" class="srcbe-news-filters-active"></p>
               <p id="srcbe-news-status">Scan runs only when triggered.</p>
               <button id="srcbe-scan-button" class="srcbe-scan-button" type="button">
                 <span>Scan Negative News</span>
@@ -179,6 +195,9 @@
     elements.descriptionTitle = root.querySelector("#srcbe-description-title");
     elements.descriptionText = root.querySelector("#srcbe-description-text");
     elements.scanButton = root.querySelector("#srcbe-scan-button");
+    elements.rangeButtons = root.querySelectorAll(".srcbe-range-button");
+    elements.qualityToggle = root.querySelector("#srcbe-quality-toggle");
+    elements.newsFiltersActive = root.querySelector("#srcbe-news-filters-active");
     elements.newsStatus = root.querySelector("#srcbe-news-status");
     elements.resultCount = root.querySelector("#srcbe-result-count");
     elements.newsDrawer = root.querySelector("#srcbe-news-drawer");
@@ -195,6 +214,10 @@
 
     elements.closeDrawer.addEventListener("click", closeNewsDrawer);
     elements.scanButton.addEventListener("click", scanNews);
+    elements.rangeButtons.forEach((button) => {
+      button.addEventListener("click", handleTimeRangeChange);
+    });
+    elements.qualityToggle.addEventListener("change", handleQualityToggle);
 
     elements.cardImage.addEventListener("error", () => {
       const fallbackUrl = elements.cardImage.dataset.fallbackUrl || "";
@@ -209,6 +232,7 @@
     });
 
     document.addEventListener("keydown", handleKeydown);
+    updateFilterUiState();
   }
 
   async function loadEntityDetails(text) {
@@ -464,17 +488,19 @@
   }
 
   async function scanNews() {
+    const filterLabel = buildFilterStatusLabel(newsFilters);
     openNewsDrawer();
     elements.scanButton.disabled = true;
-    elements.newsStatus.textContent = "Scanning recent negative-news style signals...";
-    elements.drawerStatus.textContent = "Scanning recent negative-news style signals...";
+    elements.newsStatus.textContent = `Scanning negative-news signals (${filterLabel})...`;
+    elements.drawerStatus.textContent = `Scanning negative-news signals (${filterLabel})...`;
     elements.newsList.replaceChildren();
     elements.resultCount.hidden = true;
 
     try {
       const response = await sendMessage({
         type: "SMART_RIGHT_CLICK_SCAN_NEWS",
-        text: currentPayload.text
+        text: currentPayload.text,
+        filters: newsFilters
       });
 
       if (!response.ok) {
@@ -482,26 +508,62 @@
       }
 
       const articles = response.data.articles || [];
+      const activeFilters = response.data.filters || newsFilters;
       const providerLabel = buildProviderStatusLabel(response.data.providersUsed || [], response.data.providerErrors || []);
+      const activeFilterLabel = buildFilterStatusLabel(activeFilters);
 
       if (!articles.length) {
-        elements.newsStatus.textContent = "No negative-news style matches were found for this selection.";
-        elements.drawerStatus.textContent = "No negative-news style matches were found for this selection.";
+        elements.newsStatus.textContent = `No negative-news style matches found (${activeFilterLabel}).`;
+        elements.drawerStatus.textContent = `No negative-news style matches found (${activeFilterLabel}).`;
         return;
       }
 
-      elements.newsStatus.textContent = providerLabel;
-      elements.drawerStatus.textContent = providerLabel;
+      elements.newsStatus.textContent = `${providerLabel} Active filters: ${activeFilterLabel}.`;
+      elements.drawerStatus.textContent = `${providerLabel} Active filters: ${activeFilterLabel}.`;
       elements.resultCount.hidden = false;
       elements.resultCount.textContent = `${articles.length} result${articles.length === 1 ? "" : "s"}`;
       renderArticles(articles);
     } catch (error) {
       console.error("Overlay news scan failed:", error);
-      elements.newsStatus.textContent = error.message || "Unable to fetch news right now.";
-      elements.drawerStatus.textContent = error.message || "Unable to fetch news right now.";
+      elements.newsStatus.textContent = `${error.message || "Unable to fetch news right now."} (${filterLabel})`;
+      elements.drawerStatus.textContent = `${error.message || "Unable to fetch news right now."} (${filterLabel})`;
     } finally {
       elements.scanButton.disabled = false;
     }
+  }
+
+  function handleTimeRangeChange(event) {
+    const button = event.currentTarget;
+    const nextRange = button && button.dataset && button.dataset.range ? button.dataset.range : "";
+
+    if (!nextRange || newsFilters.timeRange === nextRange) {
+      return;
+    }
+
+    newsFilters.timeRange = nextRange;
+    updateFilterUiState();
+  }
+
+  function handleQualityToggle(event) {
+    newsFilters.highQuality = Boolean(event.currentTarget && event.currentTarget.checked);
+    updateFilterUiState();
+  }
+
+  function updateFilterUiState() {
+    elements.rangeButtons.forEach((button) => {
+      const isActive = button.dataset.range === newsFilters.timeRange;
+      button.classList.toggle("srcbe-range-button-active", isActive);
+      button.setAttribute("aria-pressed", String(isActive));
+    });
+
+    elements.qualityToggle.checked = newsFilters.highQuality;
+    elements.newsFiltersActive.textContent = `Active: ${buildFilterStatusLabel(newsFilters)}`;
+  }
+
+  function buildFilterStatusLabel(filters) {
+    const range = filters && typeof filters.timeRange === "string" ? filters.timeRange : "7d";
+    const qualityLabel = filters && filters.highQuality ? "trusted sources" : "all sources";
+    return `${range}, ${qualityLabel}`;
   }
 
   function renderArticles(articles) {
