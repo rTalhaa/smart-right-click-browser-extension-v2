@@ -110,6 +110,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "SMART_RIGHT_CLICK_SEARCH_CANDIDATES") {
+    searchEntityCandidates(message.text || "")
+      .then((data) => sendResponse({ ok: true, data }))
+      .catch((error) => {
+        console.error("Candidate search failed:", error);
+        sendResponse({ ok: false, error: "Unable to search candidates right now." });
+      });
+    return true;
+  }
+
   if (message.type === "SMART_RIGHT_CLICK_SCAN_NEWS") {
     fetchNegativeNews(message.text || "")
       .then((data) => sendResponse({ ok: true, data }))
@@ -213,6 +223,106 @@ async function handleEntityRequest(text) {
     summary: buildSummaryViewModel(cleanText, summary),
     card
   };
+}
+
+async function searchEntityCandidates(text) {
+  const cleanText = String(text || "").trim();
+
+  if (!cleanText) {
+    return { candidates: [], shouldShowPicker: false };
+  }
+
+  const url = new URL("https://en.wikipedia.org/w/api.php");
+  url.searchParams.set("action", "query");
+  url.searchParams.set("list", "search");
+  url.searchParams.set("srsearch", cleanText);
+  url.searchParams.set("srlimit", "5");
+  url.searchParams.set("srprop", "snippet");
+  url.searchParams.set("format", "json");
+  url.searchParams.set("origin", "*");
+
+  const response = await fetch(url.toString());
+
+  if (!response.ok) {
+    throw new Error(`Wikipedia candidate search failed with status ${response.status}`);
+  }
+
+  const data = await response.json();
+  const matches = data && data.query && Array.isArray(data.query.search) ? data.query.search : [];
+  const rankedMatches = matches.slice(0, 5).map((match, index) => ({
+    title: typeof match.title === "string" ? match.title : "",
+    snippet: stripHtml(match.snippet || ""),
+    score: typeof match.score === "number" ? match.score : Math.max(1, 5 - index)
+  })).filter((match) => Boolean(match.title));
+
+  const hydrated = await Promise.all(
+    rankedMatches.map(async (match) => {
+      const summary = await fetchWikipediaSummary(match.title);
+      const title = summary && summary.title ? summary.title : match.title;
+
+      return {
+        id: summary && summary.wikibaseItemId ? summary.wikibaseItemId : "",
+        title,
+        description: buildCandidateDescription(summary, match.snippet),
+        imageUrl: summary && summary.imageUrl ? summary.imageUrl : "",
+        queryText: title
+      };
+    })
+  );
+
+  const candidates = dedupeCandidates(hydrated).slice(0, 3);
+
+  return {
+    candidates,
+    shouldShowPicker: shouldShowCandidatePicker(rankedMatches, candidates.length)
+  };
+}
+
+function buildCandidateDescription(summary, fallbackSnippet) {
+  if (summary && summary.summary) {
+    return summary.summary;
+  }
+
+  if (fallbackSnippet) {
+    return fallbackSnippet;
+  }
+
+  return "No description available.";
+}
+
+function dedupeCandidates(candidates) {
+  const seen = new Set();
+  const unique = [];
+
+  candidates.forEach((candidate) => {
+    const key = normalizeCacheKey(candidate && candidate.queryText ? candidate.queryText : candidate && candidate.title ? candidate.title : "");
+
+    if (!key || seen.has(key)) {
+      return;
+    }
+
+    seen.add(key);
+    unique.push(candidate);
+  });
+
+  return unique;
+}
+
+function shouldShowCandidatePicker(rankedMatches, candidateCount) {
+  if (candidateCount < 2 || rankedMatches.length < 2) {
+    return false;
+  }
+
+  const firstScore = Math.max(1, Number(rankedMatches[0].score) || 1);
+  const secondScore = Math.max(1, Number(rankedMatches[1].score) || 1);
+  return firstScore / Math.max(secondScore, 1) < 1.35;
+}
+
+function stripHtml(value) {
+  return String(value || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 async function fetchWikipediaSummary(text) {
