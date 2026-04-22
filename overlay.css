@@ -291,6 +291,7 @@
 #smart-right-click-overlay-root .srcbe-status {
   display: flex !important;
   align-items: center !important;
+  flex-wrap: wrap !important;
   gap: 10px !important;
   width: fit-content !important;
   max-width: 100% !important;
@@ -326,6 +327,33 @@
   color: #d9cff0 !important;
   font-size: 13px !important;
   line-height: 1.35 !important;
+}
+
+#smart-right-click-overlay-root .srcbe-inline-retry {
+  min-height: 30px !important;
+  padding: 0 10px !important;
+  border: 1px solid rgba(224, 186, 255, 0.45) !important;
+  border-radius: 9px !important;
+  background: rgba(70, 39, 126, 0.54) !important;
+  color: #f3e8ff !important;
+  font-family: inherit !important;
+  font-size: 12px !important;
+  font-weight: 730 !important;
+  cursor: pointer !important;
+}
+
+#smart-right-click-overlay-root .srcbe-inline-retry:hover {
+  border-color: rgba(241, 205, 255, 0.72) !important;
+  background: rgba(93, 51, 166, 0.66) !important;
+}
+
+#smart-right-click-overlay-root .srcbe-inline-retry:focus-visible {
+  outline: 2px solid rgba(230, 203, 255, 0.84) !important;
+  outline-offset: 2px !important;
+}
+
+#smart-right-click-overlay-root .srcbe-inline-retry-hidden {
+  display: none !important;
 }
 
 #smart-right-click-overlay-root .srcbe-status-loading span {
@@ -562,6 +590,22 @@
   line-height: 1.45 !important;
 }
 
+#smart-right-click-overlay-root .srcbe-state-loading {
+  color: #cdbff0 !important;
+}
+
+#smart-right-click-overlay-root .srcbe-state-success {
+  color: #d6c9f3 !important;
+}
+
+#smart-right-click-overlay-root .srcbe-state-empty {
+  color: #b9add0 !important;
+}
+
+#smart-right-click-overlay-root .srcbe-state-error {
+  color: #ffc0d2 !important;
+}
+
 #smart-right-click-overlay-root .srcbe-news-filters {
   display: grid !important;
   gap: 8px !important;
@@ -736,11 +780,56 @@
 
 #smart-right-click-overlay-root .srcbe-description {
   margin-top: 16px !important;
+  min-height: 156px !important;
   max-width: 72ch !important;
   color: #ded4ef !important;
   font-size: clamp(15px, 1.35vw, 18px) !important;
   line-height: 1.78 !important;
   white-space: pre-wrap !important;
+}
+
+#smart-right-click-overlay-root .srcbe-skeleton-text,
+#smart-right-click-overlay-root .srcbe-skeleton-block,
+#smart-right-click-overlay-root .srcbe-skeleton-chip,
+#smart-right-click-overlay-root .srcbe-skeleton-line {
+  position: relative !important;
+  color: transparent !important;
+  background: linear-gradient(110deg, rgba(150, 128, 188, 0.22) 8%, rgba(210, 188, 238, 0.4) 18%, rgba(150, 128, 188, 0.22) 33%) !important;
+  background-size: 220% 100% !important;
+  animation: srcbe-skeleton-shimmer 1.15s linear infinite !important;
+}
+
+#smart-right-click-overlay-root .srcbe-skeleton-text {
+  border-radius: 10px !important;
+  max-width: 64% !important;
+}
+
+#smart-right-click-overlay-root .srcbe-skeleton-block {
+  border-radius: 12px !important;
+  min-height: 150px !important;
+}
+
+#smart-right-click-overlay-root .srcbe-skeleton-chip {
+  display: inline-block !important;
+  width: 70% !important;
+  height: 11px !important;
+  border-radius: 7px !important;
+}
+
+#smart-right-click-overlay-root .srcbe-skeleton-line {
+  display: block !important;
+  width: 78% !important;
+  height: 11px !important;
+  border-radius: 7px !important;
+}
+
+#smart-right-click-overlay-root .srcbe-skeleton-line-wide {
+  width: 94% !important;
+  margin-bottom: 10px !important;
+}
+
+#smart-right-click-overlay-root .srcbe-skeleton-row td {
+  min-height: 32px !important;
 }
 
 #smart-right-click-overlay-root .srcbe-news-drawer {
@@ -770,7 +859,7 @@
 }
 
 #smart-right-click-overlay-root .srcbe-news-list {
-  min-height: 0 !important;
+  min-height: 240px !important;
   overflow: auto !important;
   display: grid !important;
   align-content: start !important;
@@ -821,6 +910,20 @@
   color: var(--srcbe-muted) !important;
   font-size: 12px !important;
   line-height: 1.35 !important;
+}
+
+#smart-right-click-overlay-root .srcbe-article-skeleton:hover {
+  transform: none !important;
+  border-color: rgba(202, 167, 255, 0.26) !important;
+}
+
+@keyframes srcbe-skeleton-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: -100% 50%;
+  }
 }
 
 @keyframes srcbe-pulse {
