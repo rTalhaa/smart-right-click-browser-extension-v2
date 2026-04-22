@@ -4,6 +4,7 @@ Premium Manifest V3 extension for Chrome and Edge.
 
 Highlight text on any webpage -> right-click -> choose **Analyze Selection** -> open a cinematic same-page overlay with:
 - query-focused header
+- ambiguity-aware candidate picker when multiple close matches exist
 - Wikipedia summary
 - dynamic entity data card (table + image)
 - animated right-side negative-news scanner drawer
@@ -28,6 +29,7 @@ No open-source license is granted. Do not copy, redistribute, publish, sublicens
 3. Injects an in-page overlay into the current tab.
 4. Renders:
    - searched query
+   - candidate picker for ambiguous selections (top 3 choices)
    - full description (Wikipedia intro)
    - image + dynamic table fields from Wikidata when available
 5. On **Scan Negative News**:
@@ -67,11 +69,13 @@ smart-right-click/
 - creates one context menu item on install
 - captures selected text
 - injects the same-page overlay into the active webpage
+- serves candidate search endpoint (`SMART_RIGHT_CLICK_SEARCH_CANDIDATES`) for ambiguity resolution
 - fetches Wikipedia, Wikidata, GNews, and NewsAPI data for the overlay
 - skips protected/non-injectable pages with a silent no-op + console warning
 
 ### `contentScript.js`
 - owns the injected overlay UI
+- renders and controls disambiguation picker (click + keyboard)
 - renders the data card, description panel, and negative-news drawer on the same page
 - requests external data from the background service worker through extension messages
 
@@ -118,9 +122,10 @@ Never commit real API keys.
 
 1. Highlight text on any page (example: `Cristiano Ronaldo`)
 2. Right-click -> `Analyze Selection`
-3. Review the same-page overlay summary + data card
-4. Click `Scan Negative News` to open the overlay drawer and fetch news
-5. Press `Esc` or the close button to dismiss the drawer/overlay
+3. If shown, choose a candidate from the picker (`ArrowUp/ArrowDown`, `Enter`, or click)
+4. Review the same-page overlay summary + data card
+5. Click `Scan Negative News` to open the overlay drawer and fetch news
+6. Press `Esc` to close picker first, then drawer/overlay
 
 ## Data Sources
 
@@ -133,6 +138,9 @@ Never commit real API keys.
 - Context menu appears only on selected text
 - Single menu item only (`Analyze Selection`)
 - Query opens in a same-page overlay on normal webpages
+- Ambiguous queries (`Apple`, `Jordan`, `Paris`) show up to 3 candidate options
+- Unambiguous queries (`Cristiano Ronaldo`, `Tim Cook`) skip candidate picker
+- Picker keyboard controls work (`ArrowUp`, `ArrowDown`, `Enter`, `Esc`)
 - Protected browser pages are silently skipped (no fallback tab)
 - Full description shown
 - Data card image renders when available

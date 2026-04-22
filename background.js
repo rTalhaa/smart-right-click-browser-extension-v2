@@ -300,7 +300,7 @@ async function searchEntityCandidates(text) {
 
   return {
     candidates,
-    shouldShowPicker: shouldShowCandidatePicker(rankedMatches, candidates.length)
+    shouldShowPicker: shouldShowCandidatePicker(cleanText, rankedMatches, candidates.length)
   };
 }
 
@@ -334,8 +334,16 @@ function dedupeCandidates(candidates) {
   return unique;
 }
 
-function shouldShowCandidatePicker(rankedMatches, candidateCount) {
+function shouldShowCandidatePicker(query, rankedMatches, candidateCount) {
   if (candidateCount < 2 || rankedMatches.length < 2) {
+    return false;
+  }
+
+  const normalizedQuery = normalizeCacheKey(query);
+  const queryTokenCount = normalizedQuery ? normalizedQuery.split(" ").filter(Boolean).length : 0;
+  const topTitle = normalizeCacheKey(rankedMatches[0] && rankedMatches[0].title ? rankedMatches[0].title : "");
+
+  if (queryTokenCount >= 2 && topTitle && topTitle === normalizedQuery) {
     return false;
   }
 
