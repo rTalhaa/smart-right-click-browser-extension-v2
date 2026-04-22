@@ -20,7 +20,6 @@
   const ROOT_ID = "smart-right-click-overlay-root";
   const elements = {};
   let currentPayload = null;
-  let fitDataCardFrame = 0;
 
   chrome.runtime.onMessage.addListener((message) => {
     if (!message || message.type !== "SMART_RIGHT_CLICK_SHOW_OVERLAY") {
@@ -41,11 +40,10 @@
 
     cacheElements(root);
     wireEvents(root);
-    applyQueryTheme(payload.text, payload.entityType);
+    applyQueryTheme(payload.text);
 
     requestAnimationFrame(() => {
       root.classList.add("srcbe-is-visible");
-      fitDataCard();
     });
 
     loadEntityDetails(payload.text);
@@ -60,7 +58,6 @@
         <div class="srcbe-ambient" aria-hidden="true">
           <span class="srcbe-orb srcbe-orb-a"></span>
           <span class="srcbe-orb srcbe-orb-b"></span>
-          <span class="srcbe-grid"></span>
         </div>
 
         <header class="srcbe-header">
@@ -84,7 +81,7 @@
               </div>
               <div class="srcbe-image-frame">
                 <img id="srcbe-card-image" alt="Selected entity image" hidden>
-                <div id="srcbe-image-fallback">No Image</div>
+                <div id="srcbe-image-fallback"> </div>
               </div>
               <div class="srcbe-table-wrap">
                 <table class="srcbe-table">
@@ -146,11 +143,8 @@
   function cacheElements(root) {
     elements.root = root;
     elements.status = root.querySelector("#srcbe-status");
-    elements.entityType = null;
     elements.cardImage = root.querySelector("#srcbe-card-image");
     elements.imageFallback = root.querySelector("#srcbe-image-fallback");
-    elements.dataCard = root.querySelector(".srcbe-card-data");
-    elements.imageFrame = root.querySelector(".srcbe-image-frame");
     elements.dataBody = root.querySelector("#srcbe-data-body");
     elements.descriptionTitle = root.querySelector("#srcbe-description-title");
     elements.descriptionText = root.querySelector("#srcbe-description-text");
@@ -161,6 +155,7 @@
     elements.closeDrawer = root.querySelector("#srcbe-close-drawer");
     elements.drawerStatus = root.querySelector("#srcbe-drawer-status");
     elements.newsList = root.querySelector("#srcbe-news-list");
+    enforceCardImageStyles();
   }
 
   function wireEvents(root) {
@@ -172,16 +167,17 @@
     elements.scanButton.addEventListener("click", scanNews);
 
     elements.cardImage.addEventListener("error", () => {
+      const fallbackUrl = elements.cardImage.dataset.fallbackUrl || "";
+
+      if (fallbackUrl && elements.cardImage.src !== fallbackUrl) {
+        elements.cardImage.src = fallbackUrl;
+        return;
+      }
+
       elements.cardImage.hidden = true;
       elements.imageFallback.hidden = false;
-      fitDataCard();
     });
 
-    elements.cardImage.addEventListener("load", () => {
-      fitDataCard();
-    });
-
-    window.addEventListener("resize", fitDataCard);
     document.addEventListener("keydown", handleKeydown);
   }
 
@@ -200,7 +196,6 @@
 
       renderSummary(response.data.summary);
       renderEntityCard(response.data.card, text);
-      fitDataCard();
       setStatus("success", "Analysis ready on this page.");
     } catch (error) {
       console.error("Overlay entity load failed:", error);
@@ -214,22 +209,45 @@
   }
 
   function renderEntityCard(card, text) {
-    renderCardImage(card && card.imageUrl);
+    renderCardImage(card && card.imageUrl, card && card.fallbackImageUrl);
     renderDataRows(card && card.fields, text);
   }
 
-  function renderCardImage(imageUrl) {
+  function renderCardImage(imageUrl, fallbackImageUrl) {
     if (!imageUrl) {
+      elements.cardImage.removeAttribute("data-fallback-url");
       elements.cardImage.hidden = true;
       elements.imageFallback.hidden = false;
-      fitDataCard();
       return;
+    }
+
+    if (fallbackImageUrl) {
+      elements.cardImage.dataset.fallbackUrl = fallbackImageUrl;
+    } else {
+      elements.cardImage.removeAttribute("data-fallback-url");
     }
 
     elements.cardImage.src = imageUrl;
     elements.cardImage.hidden = false;
     elements.imageFallback.hidden = true;
-    fitDataCard();
+  }
+
+  function enforceCardImageStyles() {
+    if (!elements.cardImage) {
+      return;
+    }
+
+    // Some host pages apply aggressive global img rules; enforce our rendering.
+    elements.cardImage.style.setProperty("display", "block", "important");
+    elements.cardImage.style.setProperty("position", "static", "important");
+    elements.cardImage.style.setProperty("width", "auto", "important");
+    elements.cardImage.style.setProperty("height", "auto", "important");
+    elements.cardImage.style.setProperty("max-width", "100%", "important");
+    elements.cardImage.style.setProperty("max-height", "min(34vh, 320px)", "important");
+    elements.cardImage.style.setProperty("object-fit", "contain", "important");
+    elements.cardImage.style.setProperty("object-position", "center center", "important");
+    elements.cardImage.style.setProperty("padding", "0", "important");
+    elements.cardImage.style.setProperty("margin", "0", "important");
   }
 
   function renderDataRows(fields, text) {
@@ -251,8 +269,6 @@
         return row;
       })
     );
-
-    fitDataCard();
   }
 
   async function scanNews() {
@@ -347,7 +363,6 @@
     }
 
     elements.root.classList.remove("srcbe-is-visible");
-    window.removeEventListener("resize", fitDataCard);
     document.removeEventListener("keydown", handleKeydown);
 
     setTimeout(() => {
@@ -399,54 +414,9 @@
     elements.status.querySelector("p").textContent = message;
   }
 
-  function applyQueryTheme(text, entityType) {
+  function applyQueryTheme(text) {
     const hue = pickHueFromText(text || "");
     elements.root.style.setProperty("--srcbe-query-hue", String(hue));
-
-    if (!elements.entityType) {
-      return;
-    }
-
-    elements.entityType.classList.remove("srcbe-pill-person", "srcbe-pill-place", "srcbe-pill-other");
-
-    if (String(entityType).toLowerCase() === "person") {
-      elements.entityType.classList.add("srcbe-pill-person");
-    } else if (String(entityType).toLowerCase() === "place") {
-      elements.entityType.classList.add("srcbe-pill-place");
-    } else {
-      elements.entityType.classList.add("srcbe-pill-other");
-    }
-  }
-
-  function fitDataCard() {
-    if (!elements.dataCard || !elements.imageFrame || !elements.dataBody) {
-      return;
-    }
-
-    if (fitDataCardFrame) {
-      cancelAnimationFrame(fitDataCardFrame);
-    }
-
-    fitDataCardFrame = requestAnimationFrame(() => {
-      fitDataCardFrame = 0;
-      const cardStyles = getComputedStyle(elements.dataCard);
-      const cardHeight = elements.dataCard.clientHeight;
-      const paddingY = parseFloat(cardStyles.paddingTop) + parseFloat(cardStyles.paddingBottom);
-      const head = elements.dataCard.querySelector(".srcbe-card-head");
-      const tableWrap = elements.dataCard.querySelector(".srcbe-table-wrap");
-
-      if (!cardHeight || !head || !tableWrap) {
-        return;
-      }
-
-      const headHeight = head.getBoundingClientRect().height;
-      const tableHeight = tableWrap.getBoundingClientRect().height;
-      const gapSpace = 34;
-      const availableForImage = cardHeight - paddingY - headHeight - tableHeight - gapSpace;
-      const finalHeight = Math.max(190, Math.min(290, availableForImage));
-
-      elements.imageFrame.style.setProperty("--srcbe-image-height", `${Math.round(finalHeight)}px`);
-    });
   }
 
   function pickHueFromText(text) {

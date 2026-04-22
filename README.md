@@ -25,14 +25,12 @@ No open-source license is granted. Do not copy, redistribute, publish, sublicens
 
 1. Adds a single selection-only context menu item: `Analyze Selection`.
 2. Captures highlighted text using `info.selectionText`.
-3. Detects a demo entity type (`Person` / `Place` / `Other`).
-4. Injects an in-page overlay into the current tab.
-5. Renders:
+3. Injects an in-page overlay into the current tab.
+4. Renders:
    - searched query
-   - metadata strip
    - full description (Wikipedia intro)
    - image + dynamic table fields from Wikidata when available
-6. On **Scan Negative News**:
+5. On **Scan Negative News**:
    - opens a right sliding drawer
    - calls all configured news providers (GNews + NewsAPI)
    - merges + deduplicates results
@@ -46,9 +44,6 @@ smart-right-click/
   background.js
   contentScript.js
   overlay.css
-  results.html
-  results.js
-  results.css
   config.example.js
   demo/
     smart-right-click-demo.mp4
@@ -65,17 +60,15 @@ smart-right-click/
 ### `manifest.json`
 - MV3 config
 - service worker entry: `background.js`
-- permissions: `activeTab`, `contextMenus`, `scripting`, `storage`, `tabs`
+- permissions: `activeTab`, `contextMenus`, `scripting`
 - host permissions for Wikipedia, Wikidata, GNews, NewsAPI
 
 ### `background.js`
 - creates one context menu item on install
 - captures selected text
-- builds request payload
-- writes payload into `chrome.storage.session`
 - injects the same-page overlay into the active webpage
 - fetches Wikipedia, Wikidata, GNews, and NewsAPI data for the overlay
-- falls back to `results.html` when the browser blocks injection on protected pages
+- skips protected/non-injectable pages with a silent no-op + console warning
 
 ### `contentScript.js`
 - owns the injected overlay UI
@@ -86,29 +79,6 @@ smart-right-click/
 - scoped V2 overlay styling
 - premium dark/violet visual system
 - same-page modal, responsive layout, animated drawer, and interaction states
-
-### `results.html`
-- legacy/fallback premium page shell
-- left rail: Data Card + News summary + scan button
-- right stage: Description panel
-- off-canvas right drawer: scrollable negative-news scanner
-
-### `results.js`
-- loads payload from session storage
-- fetches summary + thumbnail from Wikipedia
-- fetches structured fields from Wikidata
-- renders dynamic table fields (includes optional fields when available)
-- scans news on button click only
-- queries both providers, merges and dedupes results
-- applies provider attribution
-- handles animations, drawer open/close, and reduced-motion friendly fallbacks
-
-### `results.css`
-- premium dark/violet visual system
-- responsive grid layout
-- table/td hierarchy styling
-- dynamic tones (query hue + numeric emphasis)
-- animated drawer and interaction states
 
 ### `config.example.js`
 - safe template for local API key config
@@ -163,7 +133,7 @@ Never commit real API keys.
 - Context menu appears only on selected text
 - Single menu item only (`Analyze Selection`)
 - Query opens in a same-page overlay on normal webpages
-- Protected browser pages fall back to the extension results tab
+- Protected browser pages are silently skipped (no fallback tab)
 - Full description shown
 - Data card image renders when available
 - Dynamic table fills with available fields
@@ -187,9 +157,3 @@ Never commit real API keys.
 - Do not add an open-source license unless you intentionally want to grant reuse rights.
 - Rotate any API keys that were ever committed or shared.
 - Use `config.example.js` in GitHub and keep real local keys in ignored `config.js`.
-
-## Dev Notes
-
-- `results.html` supports preview mode for design screenshots:
-  - `results.html?preview=1&q=Cristiano%20Ronaldo&type=Person`
-- Keep `apply_patch` edits scoped to this tree to avoid style drift.

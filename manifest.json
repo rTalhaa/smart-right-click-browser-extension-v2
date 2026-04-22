@@ -6,9 +6,7 @@
   "permissions": [
     "activeTab",
     "contextMenus",
-    "scripting",
-    "storage",
-    "tabs"
+    "scripting"
   ],
   "host_permissions": [
     "https://en.wikipedia.org/*",

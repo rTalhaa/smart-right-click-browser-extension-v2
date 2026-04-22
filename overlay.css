@@ -102,17 +102,6 @@
   animation: none !important;
 }
 
-#smart-right-click-overlay-root .srcbe-grid {
-  position: absolute !important;
-  inset: 0 !important;
-  opacity: 0 !important;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.12) 1px, transparent 1px) !important;
-  background-size: 42px 42px !important;
-  mask-image: radial-gradient(circle at 50% 36%, #000, transparent 72%) !important;
-}
-
 #smart-right-click-overlay-root .srcbe-header,
 #smart-right-click-overlay-root .srcbe-status,
 #smart-right-click-overlay-root .srcbe-layout {
@@ -211,18 +200,6 @@
     var(--srcbe-panel-soft) !important;
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.32) !important;
   backdrop-filter: blur(8px) !important;
-}
-
-#smart-right-click-overlay-root .srcbe-pill-person {
-  color: var(--srcbe-blue) !important;
-}
-
-#smart-right-click-overlay-root .srcbe-pill-place {
-  color: var(--srcbe-green) !important;
-}
-
-#smart-right-click-overlay-root .srcbe-pill-other {
-  color: #ffd48a !important;
 }
 
 #smart-right-click-overlay-root .srcbe-status {
@@ -353,7 +330,7 @@
 }
 
 #smart-right-click-overlay-root .srcbe-image-frame {
-  --srcbe-image-height: 220px;
+  --srcbe-image-height: 240px;
   margin-top: 12px !important;
   display: grid !important;
   place-items: center !important;
@@ -618,24 +595,6 @@
   color: var(--srcbe-muted) !important;
   font-size: 12px !important;
   line-height: 1.35 !important;
-}
-
-@keyframes srcbe-float-a {
-  from {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  to {
-    transform: translate3d(28px, 22px, 0) scale(1.07);
-  }
-}
-
-@keyframes srcbe-float-b {
-  from {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  to {
-    transform: translate3d(-24px, -18px, 0) scale(1.08);
-  }
 }
 
 @keyframes srcbe-pulse {

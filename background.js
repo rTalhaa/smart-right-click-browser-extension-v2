@@ -6,9 +6,8 @@
   V2 flow:
   1) User highlights text and chooses "Analyze Selection".
   2) We capture info.selectionText from the context menu event.
-  3) We store the payload in chrome.storage.session for lifecycle-safe handoff/debugging.
-  4) We inject contentScript.js + overlay.css into the active tab.
-  5) The content overlay asks this service worker for Wikipedia/Wikidata/news data.
+  3) We inject contentScript.js + overlay.css into the active tab.
+  4) The content overlay asks this service worker for Wikipedia/Wikidata/news data.
 
   Why fetch from the service worker:
   Content scripts live inside the target page. Keeping provider calls here keeps the
@@ -32,6 +31,45 @@ const FALLBACK_VALUE = "Not available";
 const summaryCache = new Map();
 const wikidataCache = new Map();
 const labelCache = new Map();
+const PLACE_WORDS = /\b(city|country|state|province|river|mountain|mount|ocean|sea|lake|bay|valley|island|republic|kingdom|capital)\b/i;
+const ORG_HINTS = /\b(inc|corp|corporation|company|co|ltd|llc|plc|group|bank|motors|labs|technologies|technology|tech|university)\b/i;
+const HUMAN_QID = "Q5";
+const KNOWN_PLACES = new Set([
+  "paris",
+  "london",
+  "new york",
+  "los angeles",
+  "tokyo",
+  "berlin",
+  "rome",
+  "delhi",
+  "islamabad",
+  "pakistan",
+  "india",
+  "united states",
+  "usa",
+  "uk",
+  "united kingdom",
+  "france",
+  "germany",
+  "italy",
+  "china",
+  "japan"
+]);
+const ENTITY_TYPE_LABELS = {
+  person: "Person",
+  country: "Country",
+  place: "Place",
+  organization: "Organization",
+  work: "Creative work",
+  other: "Other"
+};
+const CLASSIFIER_PATTERNS = {
+  country: /\b(country|sovereign state|member state|nation state)\b/i,
+  place: /\b(city|capital|commune|municipality|town|village|settlement|administrative territorial entity|state|province|region|river|mountain|island|lake|sea|ocean|airport)\b/i,
+  organization: /\b(organization|company|business|enterprise|corporation|university|school|agency|institution|bank|club|team|political party|government agency|nonprofit|newspaper)\b/i,
+  work: /\b(creative work|written work|book|novel|film|song|album|television series|painting|software|video game|publication|newspaper)\b/i
+};
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
@@ -53,14 +91,6 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     entityType: detectEntityType(text),
     createdAt: Date.now()
   };
-
-  // Session storage is useful for fallback/debugging, but the overlay should not
-  // wait on it. Start UI injection immediately and let storage finish in parallel.
-  chrome.storage.session.set({ [requestId]: payload }, () => {
-    if (chrome.runtime.lastError) {
-      console.error("Unable to save context menu request:", chrome.runtime.lastError);
-    }
-  });
 
   showOverlayInTab(tab, payload);
 });
@@ -103,7 +133,7 @@ function createContextMenuItems() {
 
 async function showOverlayInTab(tab, payload) {
   if (!tab || !tab.id || !isInjectableTab(tab.url)) {
-    chrome.tabs.create({ url: buildResultsUrl(payload.id) });
+    console.warn("Overlay injection skipped: tab is not injectable.");
     return;
   }
 
@@ -124,8 +154,7 @@ async function showOverlayInTab(tab, payload) {
       payload
     });
   } catch (error) {
-    console.error("Unable to inject overlay. Falling back to extension results tab.", error);
-    chrome.tabs.create({ url: buildResultsUrl(payload.id) });
+    console.error("Unable to inject overlay on this tab.", error);
   }
 }
 
@@ -147,37 +176,11 @@ function detectEntityType(text) {
     return "Other";
   }
 
-  const placeWords = /\b(city|country|state|province|river|mountain|mount|ocean|sea|lake|bay|valley|island|republic|kingdom|capital)\b/i;
-  const knownPlaces = new Set([
-    "paris",
-    "london",
-    "new york",
-    "los angeles",
-    "tokyo",
-    "berlin",
-    "rome",
-    "delhi",
-    "islamabad",
-    "pakistan",
-    "india",
-    "united states",
-    "usa",
-    "uk",
-    "united kingdom",
-    "france",
-    "germany",
-    "italy",
-    "china",
-    "japan"
-  ]);
-
-  if (placeWords.test(cleanText) || knownPlaces.has(lowerText)) {
+  if (PLACE_WORDS.test(cleanText) || KNOWN_PLACES.has(lowerText)) {
     return "Place";
   }
 
-  const orgHints = /\b(inc|corp|corporation|company|co|ltd|llc|plc|group|bank|motors|labs|technologies|technology|tech|university)\b/i;
-
-  if (orgHints.test(cleanText)) {
+  if (ORG_HINTS.test(cleanText)) {
     return "Other";
   }
 
@@ -188,10 +191,6 @@ function detectEntityType(text) {
   }
 
   return "Other";
-}
-
-function buildResultsUrl(requestId) {
-  return chrome.runtime.getURL(`results.html?id=${encodeURIComponent(requestId)}`);
 }
 
 async function handleEntityRequest(text) {
@@ -309,32 +308,15 @@ async function fetchEntityCardData(text, summaryResult) {
       return base;
     }
 
-    const labelValues = await extractEntityLabels(wikidata);
-    const fields = [
-      { label: "Entity query", value: text, tone: "query" },
-      { label: "Born", value: extractBorn(wikidata) || FALLBACK_VALUE },
-      { label: "Nationality", value: labelValues.P27 || FALLBACK_VALUE },
-      { label: "Occupation", value: labelValues.P106 || FALLBACK_VALUE },
-      { label: "Children", value: extractChildren(wikidata) || FALLBACK_VALUE, tone: "numeric" }
-    ];
-
-    const optionalFields = [
-      { label: "Also known as", value: extractAliases(wikidata) },
-      { label: "Residence", value: labelValues.P551 },
-      { label: "Education", value: labelValues.P69 },
-      { label: "Awards", value: labelValues.P166 },
-      { label: "Official website", value: extractUrlValue(wikidata, "P856") }
-    ];
-
-    optionalFields.forEach((field) => {
-      if (field.value) {
-        fields.push(field);
-      }
-    });
+    const profile = await buildEntityProfile(wikidata);
+    const commonsImageUrl = extractCommonsImageUrl(wikidata);
+    const summaryImageUrl = summaryResult.imageUrl || "";
 
     return {
-      imageUrl: summaryResult.imageUrl || "",
-      fields
+      entityType: profile.label,
+      imageUrl: commonsImageUrl || summaryImageUrl,
+      fallbackImageUrl: commonsImageUrl && summaryImageUrl ? summaryImageUrl : "",
+      fields: await buildEntityFields(text, wikidata, profile)
     };
   } catch (error) {
     console.error("Entity card fetch failed:", error);
@@ -342,17 +324,230 @@ async function fetchEntityCardData(text, summaryResult) {
   }
 }
 
-function buildBaseEntityCard(text, imageUrl = "") {
+function buildBaseEntityCard(text, imageUrl = "", entityType = ENTITY_TYPE_LABELS.other) {
   return {
+    entityType,
     imageUrl,
+    fallbackImageUrl: "",
     fields: [
-      { label: "Entity query", value: text || FALLBACK_VALUE, tone: "query" },
-      { label: "Born", value: FALLBACK_VALUE },
-      { label: "Nationality", value: FALLBACK_VALUE },
-      { label: "Occupation", value: FALLBACK_VALUE },
-      { label: "Children", value: FALLBACK_VALUE }
+      { label: "Entity query", value: text || FALLBACK_VALUE, tone: "query" }
     ]
   };
+}
+
+async function buildEntityProfile(entity) {
+  const instanceIds = extractWikibaseIdsFromProperty(entity, "P31", 8);
+  const instanceLabels = await fetchWikidataLabels(instanceIds);
+  const typeText = instanceIds
+    .map((id) => instanceLabels[id] || id)
+    .join(" ");
+  const kind = classifyEntity(entity, instanceIds, typeText);
+
+  return {
+    kind,
+    label: ENTITY_TYPE_LABELS[kind] || ENTITY_TYPE_LABELS.other,
+    typeText
+  };
+}
+
+function classifyEntity(entity, instanceIds, typeText) {
+  if (instanceIds.includes(HUMAN_QID) || /\bhuman\b/i.test(typeText)) {
+    return "person";
+  }
+
+  if (isWorkLike(entity, typeText)) {
+    return "work";
+  }
+
+  if (isOrganizationLike(entity, typeText)) {
+    return "organization";
+  }
+
+  if (isCountryLike(entity, typeText)) {
+    return "country";
+  }
+
+  if (isPlaceLike(entity, typeText)) {
+    return "place";
+  }
+
+  return "other";
+}
+
+function isCountryLike(entity, typeText) {
+  return CLASSIFIER_PATTERNS.country.test(typeText) || (hasAnyClaim(entity, ["P36"]) && hasAnyClaim(entity, ["P37", "P38"]));
+}
+
+function isPlaceLike(entity, typeText) {
+  return CLASSIFIER_PATTERNS.place.test(typeText) || (hasAnyClaim(entity, ["P625"]) && hasAnyClaim(entity, ["P17", "P131", "P1082", "P2046"]));
+}
+
+function isOrganizationLike(entity, typeText) {
+  return CLASSIFIER_PATTERNS.organization.test(typeText) || hasAnyClaim(entity, ["P112", "P127", "P159", "P169", "P355", "P452", "P749"]);
+}
+
+function isWorkLike(entity, typeText) {
+  return CLASSIFIER_PATTERNS.work.test(typeText) || hasAnyClaim(entity, ["P50", "P57", "P136", "P170", "P364", "P407", "P577"]);
+}
+
+function hasAnyClaim(entity, propertyIds) {
+  return propertyIds.some((propertyId) => getBestClaims(entity, propertyId).length > 0);
+}
+
+async function buildEntityFields(text, entity, profile) {
+  const schema = getCardSchema(profile.kind);
+  const labelsMap = await fetchLabelsForSchema(entity, schema);
+  const fields = [{ label: "Entity query", value: text || FALLBACK_VALUE, tone: "query" }];
+
+  for (const definition of schema) {
+    const value = extractFieldValue(entity, definition, labelsMap);
+
+    if (value) {
+      fields.push({
+        label: definition.label,
+        value,
+        tone: definition.tone || ""
+      });
+    }
+  }
+
+  if (fields.length === 1 && profile.label !== ENTITY_TYPE_LABELS.other) {
+    fields.push({ label: "Type", value: profile.label });
+  }
+
+  return fields;
+}
+
+function getCardSchema(kind) {
+  const typeField = { label: "Type", propertyId: "P31", kind: "label", max: 3 };
+
+  const schemas = {
+    person: [
+      typeField,
+      { label: "Born", propertyId: "P569", kind: "date" },
+      { label: "Died", propertyId: "P570", kind: "date" },
+      { label: "Citizenship", propertyId: "P27", kind: "label", max: 3 },
+      { label: "Occupation", propertyId: "P106", kind: "label", max: 3 },
+      { label: "Also known as", kind: "aliases" },
+      { label: "Residence", propertyId: "P551", kind: "label", max: 3 },
+      { label: "Education", propertyId: "P69", kind: "label", max: 3 },
+      { label: "Awards", propertyId: "P166", kind: "label", max: 3 },
+      { label: "Children", kind: "children", tone: "numeric" },
+      { label: "Official website", propertyId: "P856", kind: "url" }
+    ],
+    country: [
+      typeField,
+      { label: "Capital", propertyId: "P36", kind: "label", max: 2 },
+      { label: "Continent", propertyId: "P30", kind: "label", max: 2 },
+      { label: "Official language", propertyId: "P37", kind: "label", max: 4 },
+      { label: "Currency", propertyId: "P38", kind: "label", max: 3 },
+      { label: "Population", propertyId: "P1082", kind: "quantity", tone: "numeric" },
+      { label: "Area", propertyId: "P2046", kind: "quantity", tone: "numeric" },
+      { label: "Calling code", propertyId: "P474", kind: "string" },
+      { label: "Internet TLD", propertyId: "P78", kind: "string" },
+      { label: "Official website", propertyId: "P856", kind: "url" }
+    ],
+    place: [
+      typeField,
+      { label: "Country", propertyId: "P17", kind: "label", max: 2 },
+      { label: "Located in", propertyId: "P131", kind: "label", max: 3 },
+      { label: "Capital of", propertyId: "P1376", kind: "label", max: 3 },
+      { label: "Population", propertyId: "P1082", kind: "quantity", tone: "numeric" },
+      { label: "Area", propertyId: "P2046", kind: "quantity", tone: "numeric" },
+      { label: "Elevation", propertyId: "P2044", kind: "quantity", tone: "numeric" },
+      { label: "Coordinates", propertyId: "P625", kind: "coordinate" },
+      { label: "Official website", propertyId: "P856", kind: "url" }
+    ],
+    organization: [
+      typeField,
+      { label: "Founded", propertyId: "P571", kind: "date" },
+      { label: "Founder", propertyId: "P112", kind: "label", max: 3 },
+      { label: "Headquarters", propertyId: "P159", kind: "label", max: 3 },
+      { label: "Industry", propertyId: "P452", kind: "label", max: 3 },
+      { label: "CEO", propertyId: "P169", kind: "label", max: 2 },
+      { label: "Parent organization", propertyId: "P749", kind: "label", max: 2 },
+      { label: "Subsidiary", propertyId: "P355", kind: "label", max: 3 },
+      { label: "Official website", propertyId: "P856", kind: "url" }
+    ],
+    work: [
+      typeField,
+      { label: "Creator", propertyId: "P170", kind: "label", max: 3 },
+      { label: "Author", propertyId: "P50", kind: "label", max: 3 },
+      { label: "Director", propertyId: "P57", kind: "label", max: 3 },
+      { label: "Publication date", propertyId: "P577", kind: "date" },
+      { label: "Genre", propertyId: "P136", kind: "label", max: 4 },
+      { label: "Original language", propertyId: "P364", kind: "label", max: 2 },
+      { label: "Country of origin", propertyId: "P495", kind: "label", max: 3 },
+      { label: "Publisher", propertyId: "P123", kind: "label", max: 3 },
+      { label: "Official website", propertyId: "P856", kind: "url" }
+    ],
+    other: [
+      typeField,
+      { label: "Country", propertyId: "P17", kind: "label", max: 2 },
+      { label: "Located in", propertyId: "P131", kind: "label", max: 3 },
+      { label: "Inception", propertyId: "P571", kind: "date" },
+      { label: "Creator", propertyId: "P170", kind: "label", max: 3 },
+      { label: "Author", propertyId: "P50", kind: "label", max: 3 },
+      { label: "Official website", propertyId: "P856", kind: "url" }
+    ]
+  };
+
+  return schemas[kind] || schemas.other;
+}
+
+async function fetchLabelsForSchema(entity, schema) {
+  const ids = [];
+
+  schema.forEach((definition) => {
+    if (definition.kind === "label") {
+      ids.push(...extractWikibaseIdsFromProperty(entity, definition.propertyId, definition.max || 3));
+    }
+
+    if (definition.kind === "quantity") {
+      ids.push(...extractUnitIdsFromProperty(entity, definition.propertyId));
+    }
+  });
+
+  return fetchWikidataLabels(ids);
+}
+
+function extractFieldValue(entity, definition, labelsMap) {
+  switch (definition.kind) {
+    case "aliases":
+      return extractAliases(entity);
+    case "children":
+      return extractChildren(entity);
+    case "coordinate":
+      return extractCoordinateValue(entity, definition.propertyId);
+    case "date":
+      return extractDateValue(entity, definition.propertyId);
+    case "label":
+      return extractLabelField(entity, definition.propertyId, labelsMap, definition.max || 3);
+    case "quantity":
+      return extractQuantityValue(entity, definition.propertyId, labelsMap);
+    case "string":
+      return extractStringValue(entity, definition.propertyId);
+    case "url":
+      return extractUrlValue(entity, definition.propertyId);
+    default:
+      return "";
+  }
+}
+
+function extractCommonsImageUrl(entity) {
+  const claim = getBestClaims(entity, "P18")[0];
+
+  if (!claim || !claim.mainsnak || !claim.mainsnak.datavalue) {
+    return "";
+  }
+
+  const fileName = claim.mainsnak.datavalue.value;
+
+  if (typeof fileName !== "string" || !fileName.trim()) {
+    return "";
+  }
+
+  return `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(fileName)}?width=1000`;
 }
 
 async function fetchWikidataEntity(entityId) {
@@ -371,35 +566,6 @@ async function fetchWikidataEntity(entityId) {
   const entity = data.entities && data.entities[entityId] ? data.entities[entityId] : null;
   wikidataCache.set(entityId, entity);
   return entity;
-}
-
-async function extractEntityLabels(entity) {
-  const propertyIds = ["P27", "P106", "P551", "P69", "P166"];
-  const idsByProperty = {};
-  const allIds = [];
-
-  propertyIds.forEach((propertyId) => {
-    const ids = getClaims(entity, propertyId)
-      .map(extractWikibaseIdFromClaim)
-      .filter(Boolean)
-      .slice(0, 3);
-
-    idsByProperty[propertyId] = ids;
-    allIds.push(...ids);
-  });
-
-  const labelsMap = await fetchWikidataLabels(allIds);
-  const values = {};
-
-  propertyIds.forEach((propertyId) => {
-    const labels = idsByProperty[propertyId]
-      .map((id) => labelsMap[id] || id)
-      .filter(Boolean);
-
-    values[propertyId] = labels.length ? labels.join(", ") : "";
-  });
-
-  return values;
 }
 
 async function fetchWikidataLabels(ids) {
@@ -445,20 +611,56 @@ async function fetchWikidataLabels(ids) {
   return labels;
 }
 
-function extractBorn(entity) {
-  const claim = getClaims(entity, "P569")[0];
+function extractLabelField(entity, propertyId, labelsMap, maxItems = 3) {
+  const labels = extractWikibaseIdsFromProperty(entity, propertyId, maxItems)
+    .map((id) => labelsMap[id] || id)
+    .filter(Boolean);
 
-  if (!claim || !claim.mainsnak || !claim.mainsnak.datavalue) {
-    return "";
-  }
+  return joinUnique(labels);
+}
 
-  const value = claim.mainsnak.datavalue.value;
+function extractDateValue(entity, propertyId) {
+  const value = extractFirstClaimValue(entity, propertyId);
   const time = value && typeof value.time === "string" ? value.time : "";
   return formatWikiDate(time);
 }
 
+function extractQuantityValue(entity, propertyId, labelsMap) {
+  const value = extractFirstClaimValue(entity, propertyId);
+
+  if (!value || typeof value.amount !== "string") {
+    return "";
+  }
+
+  const amount = formatQuantityAmount(value.amount);
+  const unitId = extractUnitId(value.unit);
+  const unitLabel = unitId ? labelsMap[unitId] : "";
+
+  return unitLabel ? `${amount} ${unitLabel}` : amount;
+}
+
+function extractCoordinateValue(entity, propertyId) {
+  const value = extractFirstClaimValue(entity, propertyId);
+
+  if (!value || typeof value.latitude !== "number" || typeof value.longitude !== "number") {
+    return "";
+  }
+
+  return `${formatCoordinate(value.latitude, "N", "S")}, ${formatCoordinate(value.longitude, "E", "W")}`;
+}
+
+function extractStringValue(entity, propertyId, maxItems = 3) {
+  const values = getBestClaims(entity, propertyId)
+    .map(extractClaimValue)
+    .map(formatPrimitiveClaimValue)
+    .filter(Boolean)
+    .slice(0, maxItems);
+
+  return joinUnique(values);
+}
+
 function extractChildren(entity) {
-  const countClaim = getClaims(entity, "P1971")[0];
+  const countClaim = getBestClaims(entity, "P1971")[0];
 
   if (countClaim && countClaim.mainsnak && countClaim.mainsnak.datavalue) {
     const amount = countClaim.mainsnak.datavalue.value && countClaim.mainsnak.datavalue.value.amount;
@@ -468,22 +670,21 @@ function extractChildren(entity) {
     }
   }
 
-  const childClaims = getClaims(entity, "P40");
+  const childClaims = getBestClaims(entity, "P40");
   return childClaims.length ? String(childClaims.length) : "";
 }
 
 function extractAliases(entity) {
   const aliases = entity && entity.aliases && entity.aliases.en ? entity.aliases.en : [];
 
-  return aliases
+  return joinUnique(aliases
     .slice(0, 3)
     .map((item) => item.value)
-    .filter(Boolean)
-    .join(", ");
+    .filter(Boolean));
 }
 
 function extractUrlValue(entity, propertyId) {
-  const claim = getClaims(entity, propertyId)[0];
+  const claim = getBestClaims(entity, propertyId)[0];
 
   if (!claim || !claim.mainsnak || !claim.mainsnak.datavalue) {
     return "";
@@ -497,6 +698,26 @@ function getClaims(entity, propertyId) {
   return entity && entity.claims && Array.isArray(entity.claims[propertyId]) ? entity.claims[propertyId] : [];
 }
 
+function getBestClaims(entity, propertyId) {
+  const claims = getClaims(entity, propertyId).filter((claim) => claim.rank !== "deprecated");
+  const currentClaims = claims.filter((claim) => !hasEndTimeQualifier(claim));
+  const rankedClaims = currentClaims.length ? currentClaims : claims;
+  const preferredClaims = rankedClaims.filter((claim) => claim.rank === "preferred");
+
+  return preferredClaims.length ? preferredClaims : rankedClaims;
+}
+
+function hasEndTimeQualifier(claim) {
+  return Boolean(claim && claim.qualifiers && Array.isArray(claim.qualifiers.P582) && claim.qualifiers.P582.length);
+}
+
+function extractWikibaseIdsFromProperty(entity, propertyId, maxItems = 3) {
+  return getBestClaims(entity, propertyId)
+    .map(extractWikibaseIdFromClaim)
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
+
 function extractWikibaseIdFromClaim(claim) {
   if (!claim || !claim.mainsnak || !claim.mainsnak.datavalue) {
     return "";
@@ -504,6 +725,89 @@ function extractWikibaseIdFromClaim(claim) {
 
   const value = claim.mainsnak.datavalue.value;
   return value && value.id ? value.id : "";
+}
+
+function extractUnitIdsFromProperty(entity, propertyId) {
+  return getBestClaims(entity, propertyId)
+    .map(extractClaimValue)
+    .map((value) => extractUnitId(value && value.unit))
+    .filter(Boolean)
+    .slice(0, 3);
+}
+
+function extractUnitId(unit) {
+  if (!unit || unit === "1") {
+    return "";
+  }
+
+  const match = String(unit).match(/\/entity\/(Q\d+)$/);
+  return match ? match[1] : "";
+}
+
+function extractFirstClaimValue(entity, propertyId) {
+  return extractClaimValue(getBestClaims(entity, propertyId)[0]);
+}
+
+function extractClaimValue(claim) {
+  return claim && claim.mainsnak && claim.mainsnak.datavalue ? claim.mainsnak.datavalue.value : null;
+}
+
+function formatPrimitiveClaimValue(value) {
+  if (typeof value === "string") {
+    return value;
+  }
+
+  if (value && typeof value.text === "string") {
+    return value.text;
+  }
+
+  if (value && typeof value.time === "string") {
+    return formatWikiDate(value.time);
+  }
+
+  if (value && typeof value.amount === "string") {
+    return formatQuantityAmount(value.amount);
+  }
+
+  return "";
+}
+
+function formatQuantityAmount(amount) {
+  const normalized = String(amount || "").replace(/^\+/, "");
+  const numeric = Number(normalized);
+
+  if (Number.isNaN(numeric)) {
+    return normalized;
+  }
+
+  return new Intl.NumberFormat(undefined, {
+    maximumFractionDigits: Math.abs(numeric) >= 1000 ? 0 : 2
+  }).format(numeric);
+}
+
+function formatCoordinate(value, positiveSuffix, negativeSuffix) {
+  const suffix = value >= 0 ? positiveSuffix : negativeSuffix;
+  const rounded = Math.abs(value).toFixed(4).replace(/\.?0+$/, "");
+
+  return `${rounded} deg ${suffix}`;
+}
+
+function joinUnique(values) {
+  const seen = new Set();
+  const uniqueValues = [];
+
+  values.forEach((value) => {
+    const key = String(value).trim().toLowerCase();
+
+    if (!key || seen.has(key)) {
+      return;
+    }
+
+    seen.add(key);
+    uniqueValues.push(value);
+  });
+
+  return uniqueValues.join(", ");
 }
 
 function formatWikiDate(time) {
