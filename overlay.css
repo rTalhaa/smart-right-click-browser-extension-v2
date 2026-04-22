@@ -501,6 +501,37 @@
   overflow-wrap: anywhere !important;
 }
 
+#smart-right-click-overlay-root .srcbe-value-text {
+  display: block !important;
+}
+
+#smart-right-click-overlay-root .srcbe-citation {
+  margin-top: 4px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  line-height: 1.25 !important;
+}
+
+#smart-right-click-overlay-root .srcbe-citation-link {
+  color: #b4e3ff !important;
+  text-decoration: underline !important;
+  text-underline-offset: 2px !important;
+}
+
+#smart-right-click-overlay-root .srcbe-citation-link:hover {
+  color: #d0eeff !important;
+}
+
+#smart-right-click-overlay-root .srcbe-citation-link:focus-visible {
+  outline: 2px solid rgba(208, 238, 255, 0.8) !important;
+  outline-offset: 2px !important;
+  border-radius: 3px !important;
+}
+
+#smart-right-click-overlay-root .srcbe-citation-unavailable {
+  color: #9d90b6 !important;
+}
+
 #smart-right-click-overlay-root .srcbe-tone-query {
   color: hsl(var(--srcbe-query-hue) 100% 76%) !important;
 }
