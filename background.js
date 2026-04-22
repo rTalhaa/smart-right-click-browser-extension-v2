@@ -952,69 +952,6 @@ async function fetchWikidataLabels(ids) {
   return labels;
 }
 
-function extractLabelField(entity, propertyId, labelsMap, maxItems = 3) {
-  const labels = extractWikibaseIdsFromProperty(entity, propertyId, maxItems)
-    .map((id) => labelsMap[id] || id)
-    .filter(Boolean);
-
-  return joinUnique(labels);
-}
-
-function extractDateValue(entity, propertyId) {
-  const value = extractFirstClaimValue(entity, propertyId);
-  const time = value && typeof value.time === "string" ? value.time : "";
-  return formatWikiDate(time);
-}
-
-function extractQuantityValue(entity, propertyId, labelsMap) {
-  const value = extractFirstClaimValue(entity, propertyId);
-
-  if (!value || typeof value.amount !== "string") {
-    return "";
-  }
-
-  const amount = formatQuantityAmount(value.amount);
-  const unitId = extractUnitId(value.unit);
-  const unitLabel = unitId ? labelsMap[unitId] : "";
-
-  return unitLabel ? `${amount} ${unitLabel}` : amount;
-}
-
-function extractCoordinateValue(entity, propertyId) {
-  const value = extractFirstClaimValue(entity, propertyId);
-
-  if (!value || typeof value.latitude !== "number" || typeof value.longitude !== "number") {
-    return "";
-  }
-
-  return `${formatCoordinate(value.latitude, "N", "S")}, ${formatCoordinate(value.longitude, "E", "W")}`;
-}
-
-function extractStringValue(entity, propertyId, maxItems = 3) {
-  const values = getBestClaims(entity, propertyId)
-    .map(extractClaimValue)
-    .map(formatPrimitiveClaimValue)
-    .filter(Boolean)
-    .slice(0, maxItems);
-
-  return joinUnique(values);
-}
-
-function extractChildren(entity) {
-  const countClaim = getBestClaims(entity, "P1971")[0];
-
-  if (countClaim && countClaim.mainsnak && countClaim.mainsnak.datavalue) {
-    const amount = countClaim.mainsnak.datavalue.value && countClaim.mainsnak.datavalue.value.amount;
-
-    if (amount) {
-      return amount.replace("+", "");
-    }
-  }
-
-  const childClaims = getBestClaims(entity, "P40");
-  return childClaims.length ? String(childClaims.length) : "";
-}
-
 function extractAliases(entity) {
   const aliases = entity && entity.aliases && entity.aliases.en ? entity.aliases.en : [];
 
@@ -1022,17 +959,6 @@ function extractAliases(entity) {
     .slice(0, 3)
     .map((item) => item.value)
     .filter(Boolean));
-}
-
-function extractUrlValue(entity, propertyId) {
-  const claim = getBestClaims(entity, propertyId)[0];
-
-  if (!claim || !claim.mainsnak || !claim.mainsnak.datavalue) {
-    return "";
-  }
-
-  const value = claim.mainsnak.datavalue.value;
-  return typeof value === "string" ? value : "";
 }
 
 function getClaims(entity, propertyId) {
@@ -1083,10 +1009,6 @@ function extractUnitId(unit) {
 
   const match = String(unit).match(/\/entity\/(Q\d+)$/);
   return match ? match[1] : "";
-}
-
-function extractFirstClaimValue(entity, propertyId) {
-  return extractClaimValue(getBestClaims(entity, propertyId)[0]);
 }
 
 function extractClaimValue(claim) {
