@@ -132,8 +132,12 @@ Never commit real API keys.
 6. Set news filters before scanning:
    - time range: `24h`, `7d`, or `30d`
    - source quality: `Trusted Sources` on/off
-7. Click `Scan Negative News` to open the overlay drawer and fetch news
-8. Press `Esc` to close picker first, then drawer/overlay
+7. Use description quick actions:
+   - `Copy Summary` copies title + summary + key fields
+   - `Open Wiki` opens the resolved Wikipedia page
+   - `Rescan` triggers a fresh news scan with current filters
+8. Click `Scan Negative News` to open the overlay drawer and fetch news
+9. Press `Esc` to close picker first, then drawer/overlay
 
 ## Data Sources
 
@@ -159,6 +163,10 @@ Never commit real API keys.
 - User can change news scan range (`24h`, `7d`, `30d`) before scanning
 - Trusted source toggle changes news fetch behavior
 - Scan status text shows active filters for loading/results/empty/error states
+- Quick actions are visible in description panel and keyboard-accessible
+- Copy Summary output includes title, summary, and key fields
+- Open Wiki opens the resolved entity page when available
+- Rescan resets news results and triggers a fresh fetch
 - Scan opens right-side drawer with animation
 - Drawer is scrollable and closable (`X`, backdrop, `Esc`)
 - News status shows provider usage
