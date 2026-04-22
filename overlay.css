@@ -204,12 +204,16 @@
 }
 
 #smart-right-click-overlay-root .srcbe-candidate-panel {
+  position: relative !important;
+  z-index: 6 !important;
+  isolation: isolate !important;
   border: 1px solid rgba(202, 167, 255, 0.24) !important;
   border-radius: 14px !important;
   background:
     linear-gradient(150deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.014)),
     rgba(24, 16, 44, 0.74) !important;
   box-shadow: 0 18px 34px rgba(0, 0, 0, 0.25) !important;
+  margin-top: 2px !important;
   padding: 10px 12px 12px !important;
   transform: translateY(0) !important;
   opacity: 1 !important;
@@ -223,6 +227,9 @@
 #smart-right-click-overlay-root .srcbe-candidate-list {
   display: grid !important;
   gap: 8px !important;
+  max-height: min(44vh, 360px) !important;
+  overflow: auto !important;
+  padding-right: 4px !important;
 }
 
 #smart-right-click-overlay-root .srcbe-candidate-item {
@@ -265,7 +272,20 @@
   color: #c9bddf !important;
   font-size: 12px !important;
   line-height: 1.35 !important;
-  overflow-wrap: anywhere !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  display: -webkit-box !important;
+  -webkit-box-orient: vertical !important;
+  -webkit-line-clamp: 2 !important;
+  line-clamp: 2 !important;
+}
+
+#smart-right-click-overlay-root.srcbe-awaiting-candidate .srcbe-layout {
+  display: none !important;
+}
+
+#smart-right-click-overlay-root.srcbe-awaiting-candidate .srcbe-status {
+  display: none !important;
 }
 
 #smart-right-click-overlay-root .srcbe-status {

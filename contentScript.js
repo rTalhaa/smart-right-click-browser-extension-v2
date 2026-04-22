@@ -52,8 +52,15 @@
       root.classList.add("srcbe-is-visible");
     });
 
-    startCandidateDiscovery(payload.text);
-    loadEntityDetails(payload.text);
+    startCandidateDiscovery(payload.text)
+      .then((isAwaitingSelection) => {
+        if (!isAwaitingSelection) {
+          loadEntityDetails(payload.text);
+        }
+      })
+      .catch(() => {
+        loadEntityDetails(payload.text);
+      });
   }
 
   function resetCandidateState() {
@@ -256,16 +263,30 @@
 
       if (!data.shouldShowPicker || candidateList.length < 2) {
         closeCandidatePicker();
-        return;
+        setCandidateSelectionMode(false);
+        return false;
       }
 
       activeCandidateIndex = 0;
+      setCandidateSelectionMode(true);
+      setStatus("loading", "Choose the best match to continue.");
       openCandidatePicker();
       renderCandidateList();
+      return true;
     } catch (error) {
       console.warn("Candidate discovery skipped:", error);
       closeCandidatePicker();
+      setCandidateSelectionMode(false);
+      return false;
     }
+  }
+
+  function setCandidateSelectionMode(enabled) {
+    if (!elements.root) {
+      return;
+    }
+
+    elements.root.classList.toggle("srcbe-awaiting-candidate", Boolean(enabled));
   }
 
   function openCandidatePicker() {
@@ -332,6 +353,7 @@
     activeCandidateIndex = index;
     renderCandidateList();
     closeCandidatePicker();
+    setCandidateSelectionMode(false);
 
     const nextText = candidate.queryText || candidate.title || currentPayload.text;
 
@@ -544,7 +566,11 @@
 
       if (event.key === "Escape") {
         event.preventDefault();
-        closeCandidatePicker();
+        if (elements.root && elements.root.classList.contains("srcbe-awaiting-candidate")) {
+          closeOverlay();
+        } else {
+          closeCandidatePicker();
+        }
         return;
       }
     }
