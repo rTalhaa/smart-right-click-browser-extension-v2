@@ -101,7 +101,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === "SMART_RIGHT_CLICK_GET_ENTITY") {
-    handleEntityRequest(message.text)
+    handleEntityRequest(message.text, message.candidate)
       .then((data) => sendResponse({ ok: true, data }))
       .catch((error) => {
         console.error("Entity request failed:", error);
@@ -203,25 +203,51 @@ function detectEntityType(text) {
   return "Other";
 }
 
-async function handleEntityRequest(text) {
+async function handleEntityRequest(text, candidate) {
   const cleanText = (text || "").trim();
+  const normalizedCandidate = normalizeCandidateInput(candidate);
+  const queryText = normalizedCandidate.queryText || cleanText;
 
-  if (!cleanText) {
+  if (!queryText) {
     return {
       summary: {
         title: "No selection",
         summary: "No selected text was captured. Highlight text and try again."
       },
-      card: buildBaseEntityCard(cleanText)
+      card: buildBaseEntityCard(queryText)
     };
   }
 
-  const summary = await fetchWikipediaSummary(cleanText);
-  const card = await fetchEntityCardData(cleanText, summary);
+  let summary = null;
+
+  if (normalizedCandidate.wikibaseItemId) {
+    try {
+      summary = await fetchWikipediaSummaryByWikibaseId(normalizedCandidate.wikibaseItemId);
+    } catch (error) {
+      console.warn("Direct candidate summary lookup failed. Falling back to text search.", error);
+    }
+  }
+
+  if (!summary) {
+    summary = await fetchWikipediaSummary(queryText);
+  }
+
+  const card = await fetchEntityCardData(queryText, summary);
 
   return {
-    summary: buildSummaryViewModel(cleanText, summary),
+    summary: buildSummaryViewModel(queryText, summary),
     card
+  };
+}
+
+function normalizeCandidateInput(candidate) {
+  if (!candidate || typeof candidate !== "object") {
+    return { wikibaseItemId: "", queryText: "" };
+  }
+
+  return {
+    wikibaseItemId: typeof candidate.wikibaseItemId === "string" ? candidate.wikibaseItemId.trim() : "",
+    queryText: typeof candidate.queryText === "string" ? candidate.queryText.trim() : ""
   };
 }
 
@@ -361,15 +387,92 @@ async function fetchWikipediaSummary(text) {
     return null;
   }
 
-  const summary = {
-    title: page.title || text,
-    summary: page.extract ? trimSummary(page.extract) : "",
-    wikibaseItemId: page.pageprops && page.pageprops.wikibase_item ? page.pageprops.wikibase_item : null,
-    imageUrl: resolveWikipediaImage(page)
-  };
+  const summary = buildSummaryFromWikipediaPage(page, text);
 
   summaryCache.set(cacheKey, summary);
   return summary;
+}
+
+async function fetchWikipediaSummaryByWikibaseId(entityId) {
+  const normalizedId = String(entityId || "").trim();
+
+  if (!normalizedId) {
+    return null;
+  }
+
+  const cacheKey = normalizeCacheKey(`wikibase:${normalizedId}`);
+
+  if (summaryCache.has(cacheKey)) {
+    return summaryCache.get(cacheKey);
+  }
+
+  const entity = await fetchWikidataEntity(normalizedId);
+  const title = entity && entity.sitelinks && entity.sitelinks.enwiki ? entity.sitelinks.enwiki.title : "";
+
+  if (!title) {
+    summaryCache.set(cacheKey, null);
+    return null;
+  }
+
+  const summary = await fetchWikipediaSummaryByTitle(title, normalizedId);
+  summaryCache.set(cacheKey, summary);
+  return summary;
+}
+
+async function fetchWikipediaSummaryByTitle(title, preferredWikibaseItemId = "") {
+  const cleanTitle = String(title || "").trim();
+
+  if (!cleanTitle) {
+    return null;
+  }
+
+  const cacheKey = normalizeCacheKey(cleanTitle);
+
+  if (summaryCache.has(cacheKey)) {
+    return summaryCache.get(cacheKey);
+  }
+
+  const url = new URL("https://en.wikipedia.org/w/api.php");
+  url.searchParams.set("action", "query");
+  url.searchParams.set("prop", "extracts|pageprops|pageimages");
+  url.searchParams.set("exintro", "1");
+  url.searchParams.set("explaintext", "1");
+  url.searchParams.set("redirects", "1");
+  url.searchParams.set("piprop", "original|thumbnail");
+  url.searchParams.set("pithumbsize", "900");
+  url.searchParams.set("titles", cleanTitle);
+  url.searchParams.set("format", "json");
+  url.searchParams.set("origin", "*");
+
+  const response = await fetch(url.toString());
+
+  if (!response.ok) {
+    throw new Error(`Wikipedia title request failed with status ${response.status}`);
+  }
+
+  const data = await response.json();
+  const pages = data.query && data.query.pages ? Object.values(data.query.pages) : [];
+  const page = pages.find((item) => !item.missing);
+
+  if (!page) {
+    summaryCache.set(cacheKey, null);
+    return null;
+  }
+
+  const summary = buildSummaryFromWikipediaPage(page, cleanTitle, preferredWikibaseItemId);
+  summaryCache.set(cacheKey, summary);
+  return summary;
+}
+
+function buildSummaryFromWikipediaPage(page, fallbackTitle, preferredWikibaseItemId = "") {
+  const pageWikibaseId = page && page.pageprops && page.pageprops.wikibase_item ? page.pageprops.wikibase_item : "";
+
+  return {
+    title: page && page.title ? page.title : fallbackTitle,
+    summary: page && page.extract ? trimSummary(page.extract) : "",
+    wikibaseItemId: pageWikibaseId || preferredWikibaseItemId || null,
+    imageUrl: resolveWikipediaImage(page)
+  };
 }
 
 function trimSummary(extract) {
