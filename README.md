@@ -138,6 +138,10 @@ Never commit real API keys.
    - `Rescan` triggers a fresh news scan with current filters
 8. Click `Scan Negative News` to open the overlay drawer and fetch news
 9. Press `Esc` to close picker first, then drawer/overlay
+10. On slow/error conditions:
+   - skeleton placeholders appear while loading summary/card/news
+   - retry actions appear for failed summary/news fetches
+   - empty-result states stay distinct from error states
 
 ## Data Sources
 
@@ -167,6 +171,10 @@ Never commit real API keys.
 - Copy Summary output includes title, summary, and key fields
 - Open Wiki opens the resolved entity page when available
 - Rescan resets news results and triggers a fresh fetch
+- Skeleton UI appears for summary/card/news loading paths
+- Error states include clear retry actions for entity/news requests
+- Empty news results are shown distinctly from fetch errors
+- Layout remains visually stable during async transitions
 - Scan opens right-side drawer with animation
 - Drawer is scrollable and closable (`X`, backdrop, `Esc`)
 - News status shows provider usage
