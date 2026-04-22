@@ -417,22 +417,50 @@
   function renderDataRows(fields, text) {
     const rows = Array.isArray(fields) && fields.length
       ? fields
-      : [{ label: "Entity query", value: text || "Not available", tone: "query" }];
+      : [{ label: "Entity query", value: text || "Not available", tone: "query", sourceUrl: "" }];
 
     elements.dataBody.replaceChildren(
       ...rows.map((field) => {
         const row = document.createElement("tr");
         const labelCell = document.createElement("td");
         const valueCell = document.createElement("td");
+        const valueText = document.createElement("div");
+        const citation = buildCitationNode(field);
 
         labelCell.textContent = field.label || "Field";
-        valueCell.textContent = field.value || "Not available";
+        valueText.className = "srcbe-value-text";
+        valueText.textContent = field.value || "Not available";
         valueCell.className = getValueToneClass(field);
+        valueCell.append(valueText, citation);
 
         row.append(labelCell, valueCell);
         return row;
       })
     );
+  }
+
+  function buildCitationNode(field) {
+    const sourceUrl = typeof field.sourceUrl === "string" ? field.sourceUrl.trim() : "";
+    const wrapper = document.createElement("div");
+    wrapper.className = "srcbe-citation";
+
+    if (!sourceUrl) {
+      const fallback = document.createElement("span");
+      fallback.className = "srcbe-citation-unavailable";
+      fallback.textContent = "Source unavailable";
+      wrapper.append(fallback);
+      return wrapper;
+    }
+
+    const link = document.createElement("a");
+    link.className = "srcbe-citation-link";
+    link.href = sourceUrl;
+    link.target = "_blank";
+    link.rel = "noreferrer noopener";
+    link.textContent = "View source statement";
+    link.setAttribute("aria-label", `View source statement for ${field.label || "this field"}`);
+    wrapper.append(link);
+    return wrapper;
   }
 
   async function scanNews() {
