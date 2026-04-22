@@ -126,8 +126,11 @@ Never commit real API keys.
 2. Right-click -> `Analyze Selection`
 3. If shown, choose a candidate from the picker (`ArrowUp/ArrowDown`, `Enter`, or click)
 4. Review the same-page overlay summary + data card
-5. Click `Scan Negative News` to open the overlay drawer and fetch news
-6. Press `Esc` to close picker first, then drawer/overlay
+5. Verify each data-card row citation line:
+   - `View source statement` opens Wikidata statement source in a new tab when available
+   - `Source unavailable` appears when no statement source exists for the row
+6. Click `Scan Negative News` to open the overlay drawer and fetch news
+7. Press `Esc` to close picker first, then drawer/overlay
 
 ## Data Sources
 
@@ -147,6 +150,9 @@ Never commit real API keys.
 - Full description shown
 - Data card image renders when available
 - Dynamic table fills with available fields
+- Data-card rows with sources show `View source statement` links
+- Citation links open in a new tab and point to the exact Wikidata statement anchor
+- Rows without citation source show `Source unavailable`
 - Scan opens right-side drawer with animation
 - Drawer is scrollable and closable (`X`, backdrop, `Esc`)
 - News status shows provider usage
