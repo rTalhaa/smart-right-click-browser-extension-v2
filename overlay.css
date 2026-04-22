@@ -560,6 +560,68 @@
   line-height: 1.45 !important;
 }
 
+#smart-right-click-overlay-root .srcbe-news-filters {
+  display: grid !important;
+  gap: 8px !important;
+  margin: 4px 0 2px !important;
+}
+
+#smart-right-click-overlay-root .srcbe-time-range {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+}
+
+#smart-right-click-overlay-root .srcbe-range-button {
+  min-height: 34px !important;
+  border: 1px solid rgba(206, 170, 255, 0.36) !important;
+  border-radius: 10px !important;
+  background: rgba(25, 12, 49, 0.62) !important;
+  color: #d7c8f3 !important;
+  font-family: inherit !important;
+  font-size: 12px !important;
+  font-weight: 760 !important;
+  cursor: pointer !important;
+}
+
+#smart-right-click-overlay-root .srcbe-range-button:hover {
+  border-color: rgba(231, 189, 255, 0.62) !important;
+  color: #f4e7ff !important;
+}
+
+#smart-right-click-overlay-root .srcbe-range-button:focus-visible {
+  outline: 2px solid rgba(222, 196, 255, 0.76) !important;
+  outline-offset: 2px !important;
+}
+
+#smart-right-click-overlay-root .srcbe-range-button-active {
+  border-color: rgba(255, 203, 247, 0.84) !important;
+  background: linear-gradient(120deg, rgba(146, 72, 255, 0.92), rgba(205, 85, 255, 0.88)) !important;
+  color: #fff9ff !important;
+}
+
+#smart-right-click-overlay-root .srcbe-quality-toggle {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  color: #d9ceee !important;
+  font-size: 12px !important;
+  font-weight: 730 !important;
+}
+
+#smart-right-click-overlay-root .srcbe-quality-toggle input {
+  width: 16px !important;
+  height: 16px !important;
+}
+
+#smart-right-click-overlay-root .srcbe-news-filters-active {
+  margin: 2px 0 0 !important;
+  color: #c7b8e6 !important;
+  font-size: 11px !important;
+  font-weight: 680 !important;
+  line-height: 1.3 !important;
+}
+
 #smart-right-click-overlay-root .srcbe-scan-button {
   position: relative !important;
   width: 100% !important;
@@ -768,6 +830,10 @@
 
   #smart-right-click-overlay-root .srcbe-candidate-item {
     padding: 10px !important;
+  }
+
+  #smart-right-click-overlay-root .srcbe-time-range {
+    grid-template-columns: repeat(3, minmax(52px, 1fr)) !important;
   }
 }
 
