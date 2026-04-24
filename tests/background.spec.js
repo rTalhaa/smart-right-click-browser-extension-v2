@@ -6,7 +6,7 @@ const { test, expect } = require("@playwright/test");
 const rootDir = path.resolve(__dirname, "..");
 const backgroundPath = path.join(rootDir, "background.js");
 
-function loadBackgroundHarness() {
+function loadBackgroundHarness(options = {}) {
   const code = fs.readFileSync(backgroundPath, "utf8");
   const calls = {
     insertCSS: [],
@@ -30,7 +30,7 @@ function loadBackgroundHarness() {
     clearTimeout,
     URL,
     AbortController,
-    fetch,
+    fetch: options.fetch || fetch,
     globalThis: null,
     chrome: {
       runtime: {
@@ -72,9 +72,46 @@ function loadBackgroundHarness() {
     calls,
     clickContextMenu(info, tab) {
       contextMenuClickListener(info, tab);
-    }
+    },
+    sandbox
   };
 }
+
+test("dedupes concurrent summary requests before cache population", async () => {
+  let fetchCount = 0;
+  const harness = loadBackgroundHarness({
+    fetch: async () => {
+      fetchCount += 1;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      return {
+        ok: true,
+        async json() {
+          return {
+            query: {
+              pages: {
+                "1": {
+                  title: "OpenAI",
+                  extract: "OpenAI is an artificial intelligence research organization.",
+                  pageprops: { wikibase_item: "Q21708200" }
+                }
+              }
+            }
+          };
+        }
+      };
+    }
+  });
+
+  const [first, second] = await Promise.all([
+    harness.sandbox.fetchWikipediaSummary("OpenAI"),
+    harness.sandbox.fetchWikipediaSummary("OpenAI")
+  ]);
+
+  expect(first.title).toBe("OpenAI");
+  expect(second.title).toBe("OpenAI");
+  expect(fetchCount).toBe(1);
+});
 
 test("skips protected browser pages without injecting overlay assets", async () => {
   const harness = loadBackgroundHarness();

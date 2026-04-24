@@ -50,6 +50,7 @@ const CACHE_LIMITS = {
 const summaryCache = createBoundedCache("summaryCache", CACHE_LIMITS.summary);
 const wikidataCache = createBoundedCache("wikidataCache", CACHE_LIMITS.wikidata);
 const labelCache = createBoundedCache("labelCache", CACHE_LIMITS.label);
+const inFlightRequests = new Map();
 const PLACE_WORDS = /\b(city|country|state|province|river|mountain|mount|ocean|sea|lake|bay|valley|island|republic|kingdom|capital)\b/i;
 const ORG_HINTS = /\b(inc|corp|corporation|company|co|ltd|llc|plc|group|bank|motors|labs|technologies|technology|tech|university)\b/i;
 const HUMAN_QID = "Q5";
@@ -486,6 +487,11 @@ async function fetchWikipediaSummary(text) {
     return summaryCache.get(cacheKey);
   }
 
+  return dedupeInFlight(`summary:search:${cacheKey}`, async () => {
+    if (summaryCache.has(cacheKey)) {
+      return summaryCache.get(cacheKey);
+    }
+
   const url = new URL("https://en.wikipedia.org/w/api.php");
   url.searchParams.set("action", "query");
   url.searchParams.set("generator", "search");
@@ -520,6 +526,7 @@ async function fetchWikipediaSummary(text) {
 
   summaryCache.set(cacheKey, summary);
   return summary;
+  });
 }
 
 async function fetchWikipediaSummaryByWikibaseId(entityId) {
@@ -535,6 +542,11 @@ async function fetchWikipediaSummaryByWikibaseId(entityId) {
     return summaryCache.get(cacheKey);
   }
 
+  return dedupeInFlight(`summary:wikibase:${normalizedId}`, async () => {
+    if (summaryCache.has(cacheKey)) {
+      return summaryCache.get(cacheKey);
+    }
+
   const entity = await fetchWikidataEntity(normalizedId);
   const title = entity && entity.sitelinks && entity.sitelinks.enwiki ? entity.sitelinks.enwiki.title : "";
 
@@ -546,6 +558,7 @@ async function fetchWikipediaSummaryByWikibaseId(entityId) {
   const summary = await fetchWikipediaSummaryByTitle(title, normalizedId);
   summaryCache.set(cacheKey, summary);
   return summary;
+  });
 }
 
 async function fetchWikipediaSummaryByTitle(title, preferredWikibaseItemId = "") {
@@ -560,6 +573,11 @@ async function fetchWikipediaSummaryByTitle(title, preferredWikibaseItemId = "")
   if (summaryCache.has(cacheKey)) {
     return summaryCache.get(cacheKey);
   }
+
+  return dedupeInFlight(`summary:title:${cacheKey}`, async () => {
+    if (summaryCache.has(cacheKey)) {
+      return summaryCache.get(cacheKey);
+    }
 
   const url = new URL("https://en.wikipedia.org/w/api.php");
   url.searchParams.set("action", "query");
@@ -591,6 +609,7 @@ async function fetchWikipediaSummaryByTitle(title, preferredWikibaseItemId = "")
   const summary = buildSummaryFromWikipediaPage(page, cleanTitle, preferredWikibaseItemId);
   summaryCache.set(cacheKey, summary);
   return summary;
+  });
 }
 
 function buildSummaryFromWikipediaPage(page, fallbackTitle, preferredWikibaseItemId = "") {
@@ -1017,6 +1036,11 @@ async function fetchWikidataEntity(entityId) {
     return wikidataCache.get(entityId);
   }
 
+  return dedupeInFlight(`wikidata:entity:${entityId}`, async () => {
+    if (wikidataCache.has(entityId)) {
+      return wikidataCache.get(entityId);
+    }
+
   const url = `https://www.wikidata.org/wiki/Special:EntityData/${encodeURIComponent(entityId)}.json`;
   const response = await fetchWithTimeout(url, { label: "Wikidata entity request" });
 
@@ -1028,6 +1052,7 @@ async function fetchWikidataEntity(entityId) {
   const entity = data.entities && data.entities[entityId] ? data.entities[entityId] : null;
   wikidataCache.set(entityId, entity);
   return entity;
+  });
 }
 
 async function fetchWikidataLabels(ids) {
@@ -1040,9 +1065,16 @@ async function fetchWikidataLabels(ids) {
   const uncachedIds = uniqueIds.filter((id) => !labelCache.has(id));
 
   if (uncachedIds.length) {
+    await dedupeInFlight(`wikidata:labels:${uncachedIds.slice().sort().join("|")}`, async () => {
+      const stillUncachedIds = uncachedIds.filter((id) => !labelCache.has(id));
+
+      if (!stillUncachedIds.length) {
+        return;
+      }
+
     const url = new URL("https://www.wikidata.org/w/api.php");
     url.searchParams.set("action", "wbgetentities");
-    url.searchParams.set("ids", uncachedIds.join("|"));
+    url.searchParams.set("ids", stillUncachedIds.join("|"));
     url.searchParams.set("props", "labels");
     url.searchParams.set("languages", "en");
     url.searchParams.set("format", "json");
@@ -1057,10 +1089,11 @@ async function fetchWikidataLabels(ids) {
     const data = await response.json();
     const entities = data.entities || {};
 
-    uncachedIds.forEach((id) => {
+    stillUncachedIds.forEach((id) => {
       const item = entities[id];
       const label = item && item.labels && item.labels.en ? item.labels.en.value : id;
       labelCache.set(id, label);
+    });
     });
   }
 
@@ -1376,6 +1409,23 @@ function debugLog(...args) {
   if (isDebugEnabled()) {
     console.debug("[Smart Right-Click]", ...args);
   }
+}
+
+function dedupeInFlight(key, factory) {
+  if (inFlightRequests.has(key)) {
+    debugLog("in-flight reuse", key);
+    return inFlightRequests.get(key);
+  }
+
+  const request = Promise.resolve()
+    .then(factory)
+    .finally(() => {
+      inFlightRequests.delete(key);
+    });
+
+  inFlightRequests.set(key, request);
+  debugLog("in-flight start", key);
+  return request;
 }
 
 function createBoundedCache(name, options) {
