@@ -37,7 +37,8 @@ const NEWS_TIME_RANGE_TO_DAYS = {
   "30d": 30
 };
 
-const server = http.createServer(async (request, response) => {
+function createServer() {
+  return http.createServer(async (request, response) => {
   setCorsHeaders(response);
 
   if (request.method === "OPTIONS") {
@@ -79,11 +80,14 @@ const server = http.createServer(async (request, response) => {
       code: error.code || "NEWS_PROXY_ERROR"
     });
   }
-});
+  });
+}
 
-server.listen(PORT, () => {
-  console.log(`Smart Right-Click news proxy listening on http://localhost:${PORT}`);
-});
+if (require.main === module) {
+  createServer().listen(PORT, () => {
+    console.log(`Smart Right-Click news proxy listening on http://localhost:${PORT}`);
+  });
+}
 
 function setCorsHeaders(response) {
   response.setHeader("Access-Control-Allow-Origin", "*");
@@ -532,3 +536,12 @@ function getPublicErrorMessage(error) {
 
   return "Unable to scan coverage right now.";
 }
+
+module.exports = {
+  buildGNewsQuery,
+  buildNewsApiQuery,
+  canonicalizeArticleUrl,
+  createServer,
+  mergeArticlesWithProviderAttribution,
+  normalizeNewsFilters
+};
