@@ -37,7 +37,7 @@ No open-source license is granted. Do not copy, redistribute, publish, sublicens
 5. On **Scan Negative News**:
    - opens a right sliding drawer
    - calls all configured news providers (GNews + NewsAPI)
-   - merges + deduplicates results
+   - canonicalizes, deduplicates, and deterministically ranks results
    - labels provider attribution on status and per result row
 
 ## File Tree
@@ -180,6 +180,7 @@ Set `DEBUG` to `true` only when you want local service-worker logs for cache hit
 - Drawer is scrollable and closable (`X`, backdrop, `Esc`)
 - News status shows provider usage
 - News rows show provider attribution
+- News rows are deduplicated across providers when only tracking parameters differ
 
 ## Known Limitations
 

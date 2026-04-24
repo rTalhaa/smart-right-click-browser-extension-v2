@@ -45,6 +45,21 @@ const TRUSTED_NEWS_DOMAINS = [
   "washingtonpost.com",
   "npr.org"
 ];
+const TRACKING_QUERY_PARAMS = new Set([
+  "fbclid",
+  "gclid",
+  "gbraid",
+  "mc_cid",
+  "mc_eid",
+  "msclkid",
+  "ref",
+  "spm",
+  "utm_campaign",
+  "utm_content",
+  "utm_medium",
+  "utm_source",
+  "utm_term"
+]);
 const CACHE_LIMITS = {
   summary: { maxSize: 120, ttlMs: 24 * 60 * 60 * 1000 },
   wikidata: { maxSize: 120, ttlMs: 24 * 60 * 60 * 1000 },
@@ -1392,6 +1407,7 @@ function mergeArticlesWithProviderAttribution(providerResults) {
         indexByKey.set(key, merged.length);
         merged.push({
           ...article,
+          canonicalUrl: canonicalizeArticleUrl(article.url),
           providers: [result.name],
           provider: result.name
         });
@@ -1402,19 +1418,157 @@ function mergeArticlesWithProviderAttribution(providerResults) {
       if (!existing.providers.includes(result.name)) {
         existing.providers.push(result.name);
       }
+      mergeArticleFields(existing, article);
     });
   });
 
-  return merged;
+  return rankMergedArticles(merged);
 }
 
 function normalizeArticleKey(article) {
-  const urlKey = (article.url || "").trim().toLowerCase();
+  const urlKey = canonicalizeArticleUrl(article.url);
   if (urlKey) {
     return `url:${urlKey}`;
   }
 
-  return `title:${(article.title || "").trim().toLowerCase()}`;
+  return `title:${normalizeArticleTitle(article.title)}`;
+}
+
+function canonicalizeArticleUrl(rawUrl) {
+  if (!rawUrl) {
+    return "";
+  }
+
+  try {
+    const url = new URL(String(rawUrl).trim());
+    url.hash = "";
+    url.protocol = url.protocol.toLowerCase();
+    url.hostname = url.hostname.replace(/^www\./i, "").toLowerCase();
+
+    if ((url.protocol === "https:" && url.port === "443") || (url.protocol === "http:" && url.port === "80")) {
+      url.port = "";
+    }
+
+    const sortedParams = Array.from(url.searchParams.entries())
+      .filter(([key]) => !isTrackingQueryParam(key))
+      .sort(([leftKey, leftValue], [rightKey, rightValue]) => leftKey.localeCompare(rightKey) || leftValue.localeCompare(rightValue));
+
+    url.search = "";
+    sortedParams.forEach(([key, value]) => {
+      url.searchParams.append(key, value);
+    });
+
+    url.pathname = normalizeArticlePath(url.pathname);
+    return url.toString().replace(/\/$/, "");
+  } catch (_error) {
+    return String(rawUrl).trim().toLowerCase();
+  }
+}
+
+function normalizeArticlePath(pathname) {
+  const normalizedPath = decodeURIComponent(pathname || "/")
+    .replace(/\/{2,}/g, "/")
+    .replace(/\/$/, "");
+  const cleanPath = normalizedPath || "/";
+
+  if (/%[0-9a-f]{2}/i.test(pathname || "")) {
+    return encodeURI(cleanPath);
+  }
+
+  return cleanPath;
+}
+
+function isTrackingQueryParam(key) {
+  const normalizedKey = String(key || "").trim().toLowerCase();
+  return TRACKING_QUERY_PARAMS.has(normalizedKey) || normalizedKey.startsWith("utm_");
+}
+
+function normalizeArticleTitle(title) {
+  return String(title || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function mergeArticleFields(existing, incoming) {
+  if (!existing.source && incoming.source) {
+    existing.source = incoming.source;
+  }
+
+  if (!existing.publishedAt && incoming.publishedAt) {
+    existing.publishedAt = incoming.publishedAt;
+  }
+
+  if (isTrustedNewsDomain(getArticleHostname(incoming.url)) && !isTrustedNewsDomain(getArticleHostname(existing.url))) {
+    existing.url = incoming.url;
+    existing.canonicalUrl = canonicalizeArticleUrl(incoming.url);
+    existing.source = incoming.source || existing.source;
+  }
+}
+
+function rankMergedArticles(articles) {
+  return articles
+    .map((article, index) => ({
+      article,
+      index,
+      score: getArticleRankScore(article)
+    }))
+    .sort((left, right) => {
+      if (right.score !== left.score) {
+        return right.score - left.score;
+      }
+
+      const rightDate = getArticleTimestamp(right.article.publishedAt);
+      const leftDate = getArticleTimestamp(left.article.publishedAt);
+      if (rightDate !== leftDate) {
+        return rightDate - leftDate;
+      }
+
+      const rightProviders = right.article.providers ? right.article.providers.length : 0;
+      const leftProviders = left.article.providers ? left.article.providers.length : 0;
+      if (rightProviders !== leftProviders) {
+        return rightProviders - leftProviders;
+      }
+
+      return normalizeArticleTitle(left.article.title).localeCompare(normalizeArticleTitle(right.article.title)) || left.index - right.index;
+    })
+    .map((item) => item.article);
+}
+
+function getArticleRankScore(article) {
+  const providerOverlapScore = Math.max(0, ((article.providers || []).length - 1) * 30);
+  const sourceQualityScore = isTrustedNewsDomain(getArticleHostname(article.url)) ? 20 : 0;
+  const recencyScore = getRecencyScore(article.publishedAt);
+  return providerOverlapScore + sourceQualityScore + recencyScore;
+}
+
+function getRecencyScore(publishedAt) {
+  const timestamp = getArticleTimestamp(publishedAt);
+
+  if (!timestamp) {
+    return 0;
+  }
+
+  const ageHours = Math.max(0, (Date.now() - timestamp) / (60 * 60 * 1000));
+
+  if (ageHours <= 24) {
+    return 24;
+  }
+
+  if (ageHours <= 7 * 24) {
+    return 14;
+  }
+
+  if (ageHours <= 30 * 24) {
+    return 6;
+  }
+
+  return 1;
+}
+
+function getArticleTimestamp(publishedAt) {
+  const timestamp = Date.parse(publishedAt || "");
+  return Number.isNaN(timestamp) ? 0 : timestamp;
 }
 
 function getNewsErrorMessage(error) {
