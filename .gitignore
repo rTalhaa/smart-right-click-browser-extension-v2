@@ -5,6 +5,7 @@ desktop.ini
 
 # Logs
 *.log
+node_modules/
 
 # Local API keys / demo secrets
 config.js
@@ -12,3 +13,5 @@ config.js
 # Local screenshots/debug artifacts
 screenshots/
 video-notes/
+test-results/
+playwright-report/

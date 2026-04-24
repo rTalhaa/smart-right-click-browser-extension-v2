@@ -150,6 +150,22 @@ Set `DEBUG` to `true` only when you want local service-worker logs for cache hit
 - Structured fields: **Wikidata API**
 - News scanning: **GNews API + NewsAPI** (aggregate mode)
 
+## Automated Tests
+
+Install test dependencies once:
+
+```sh
+npm install
+```
+
+Run the CI-friendly smoke/regression suite:
+
+```sh
+npm test
+```
+
+The suite covers candidate picker behavior, summary/card rendering, news loading/success/empty/error/retry states, and protected-page no-op behavior without requiring live API keys.
+
 ## Validation Checklist
 
 - Context menu appears only on selected text

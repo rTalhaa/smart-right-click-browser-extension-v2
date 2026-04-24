@@ -1,0 +1,13 @@
+{
+  "name": "smart-right-click-browser-extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "test": "playwright test",
+    "test:smoke": "playwright test tests/overlay.spec.js tests/background.spec.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0"
+  }
+}
