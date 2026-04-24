@@ -45,9 +45,14 @@ const TRUSTED_NEWS_DOMAINS = [
   "washingtonpost.com",
   "npr.org"
 ];
-const summaryCache = new Map();
-const wikidataCache = new Map();
-const labelCache = new Map();
+const CACHE_LIMITS = {
+  summary: { maxSize: 120, ttlMs: 24 * 60 * 60 * 1000 },
+  wikidata: { maxSize: 120, ttlMs: 24 * 60 * 60 * 1000 },
+  label: { maxSize: 400, ttlMs: 7 * 24 * 60 * 60 * 1000 }
+};
+const summaryCache = createBoundedCache("summaryCache", CACHE_LIMITS.summary);
+const wikidataCache = createBoundedCache("wikidataCache", CACHE_LIMITS.wikidata);
+const labelCache = createBoundedCache("labelCache", CACHE_LIMITS.label);
 const PLACE_WORDS = /\b(city|country|state|province|river|mountain|mount|ocean|sea|lake|bay|valley|island|republic|kingdom|capital)\b/i;
 const ORG_HINTS = /\b(inc|corp|corporation|company|co|ltd|llc|plc|group|bank|motors|labs|technologies|technology|tech|university)\b/i;
 const HUMAN_QID = "Q5";
@@ -1294,6 +1299,75 @@ function getConfigValue(key) {
 
 function isConfiguredApiKey(value) {
   return Boolean(value && !value.startsWith("YOUR_") && value !== "PASTE_KEY_HERE");
+}
+
+function isDebugEnabled() {
+  return globalThis.CONFIG && globalThis.CONFIG.DEBUG === true;
+}
+
+function debugLog(...args) {
+  if (isDebugEnabled()) {
+    console.debug("[Smart Right-Click]", ...args);
+  }
+}
+
+function createBoundedCache(name, options) {
+  const store = new Map();
+  const maxSize = Math.max(1, Number(options && options.maxSize) || 100);
+  const ttlMs = Math.max(1, Number(options && options.ttlMs) || 60 * 60 * 1000);
+
+  function getFreshEntry(key) {
+    if (!store.has(key)) {
+      debugLog(`${name} miss`, key);
+      return null;
+    }
+
+    const entry = store.get(key);
+
+    if (Date.now() - entry.createdAt > ttlMs) {
+      store.delete(key);
+      debugLog(`${name} expired`, key);
+      return null;
+    }
+
+    entry.lastAccessedAt = Date.now();
+    store.delete(key);
+    store.set(key, entry);
+    debugLog(`${name} hit`, key);
+    return entry;
+  }
+
+  function evictOverflow() {
+    while (store.size > maxSize) {
+      const oldestKey = store.keys().next().value;
+      store.delete(oldestKey);
+      debugLog(`${name} evicted`, oldestKey);
+    }
+  }
+
+  return {
+    has(key) {
+      return Boolean(getFreshEntry(key));
+    },
+    get(key) {
+      const entry = getFreshEntry(key);
+      return entry ? entry.value : undefined;
+    },
+    set(key, value) {
+      const timestamp = Date.now();
+      store.delete(key);
+      store.set(key, {
+        value,
+        createdAt: timestamp,
+        lastAccessedAt: timestamp
+      });
+      evictOverflow();
+      return this;
+    },
+    size() {
+      return store.size;
+    }
+  };
 }
 
 function buildNegativeNewsQuery(text) {

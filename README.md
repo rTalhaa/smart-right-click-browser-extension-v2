@@ -105,6 +105,7 @@ const CONFIG = {
 ```
 
 Never commit real API keys.
+Set `DEBUG` to `true` only when you want local service-worker logs for cache hits, misses, expiry, and eviction.
 
 ## 2) Load Extension (Chrome)
 
