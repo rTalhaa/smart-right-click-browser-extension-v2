@@ -156,7 +156,7 @@ test("renders news loading, success, empty, error, and retry states", async ({ p
   await expect(page.locator("#srcbe-description-title")).toHaveText("OpenAI");
 
   await page.locator("#srcbe-scan-button").click();
-  await expect(page.locator("#srcbe-news-status")).toContainText("Scanning negative-news signals");
+  await expect(page.locator("#srcbe-news-status")).toContainText("Scanning coverage signals");
   await expect(page.locator("#srcbe-news-list .srcbe-article")).toHaveCount(1);
   await expect(page.locator("#srcbe-news-status")).toContainText("Fetched via GNews API");
   await page.locator("#srcbe-close-drawer").click();
@@ -173,14 +173,14 @@ test("renders news loading, success, empty, error, and retry states", async ({ p
     };
   });
   await page.locator("#srcbe-rescan-news").click();
-  await expect(page.locator("#srcbe-news-status")).toContainText("No negative-news style matches found");
+  await expect(page.locator("#srcbe-news-status")).toContainText("No coverage signal matches found");
   await page.locator("#srcbe-close-drawer").click();
 
   await page.evaluate(() => {
-    window.__srcbeResponses.SMART_RIGHT_CLICK_SCAN_NEWS = { ok: false, error: "News providers took too long to respond. Please retry in a moment." };
+    window.__srcbeResponses.SMART_RIGHT_CLICK_SCAN_NEWS = { ok: false, error: "Coverage providers took too long to respond. Please retry in a moment." };
   });
   await page.locator("#srcbe-rescan-news").click();
-  await expect(page.locator("#srcbe-news-status")).toContainText("News providers took too long");
+  await expect(page.locator("#srcbe-news-status")).toContainText("Coverage providers took too long");
   await expect(page.locator("#srcbe-retry-news")).toBeVisible();
 
   await page.evaluate(() => {

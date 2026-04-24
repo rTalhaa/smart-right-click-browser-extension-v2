@@ -4,6 +4,7 @@
   "private": true,
   "type": "commonjs",
   "scripts": {
+    "dev:news-proxy": "node server/newsProxy.js",
     "test": "playwright test",
     "test:smoke": "playwright test tests/overlay.spec.js tests/background.spec.js"
   },

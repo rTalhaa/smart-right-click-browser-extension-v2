@@ -6,8 +6,7 @@
 */
 
 const CONFIG = {
-  GNEWS_API_KEY: "YOUR_GNEWS_KEY",
-  NEWS_API_KEY: "YOUR_NEWSAPI_KEY",
+  NEWS_PROXY_URL: "http://localhost:8787/scan-news",
   DEBUG: false
 };
 

@@ -156,10 +156,10 @@
 
             <article class="srcbe-card srcbe-news-card">
               <div class="srcbe-card-head">
-                <h2>Negative News</h2>
+                <h2>Coverage Signals</h2>
                 <span id="srcbe-result-count" class="srcbe-result-count" hidden></span>
               </div>
-              <div class="srcbe-news-filters" role="group" aria-label="News scanner filters">
+              <div class="srcbe-news-filters" role="group" aria-label="Coverage scanner filters">
                 <div class="srcbe-time-range" role="group" aria-label="Time range">
                   <button type="button" class="srcbe-range-button" data-range="24h">24h</button>
                   <button type="button" class="srcbe-range-button srcbe-range-button-active" data-range="7d">7d</button>
@@ -172,9 +172,9 @@
               </div>
               <p id="srcbe-news-filters-active" class="srcbe-news-filters-active"></p>
               <p id="srcbe-news-status" role="status" aria-live="polite" aria-atomic="true">Scan runs only when triggered.</p>
-              <button id="srcbe-retry-news" class="srcbe-inline-retry srcbe-inline-retry-hidden" type="button">Retry News Scan</button>
+              <button id="srcbe-retry-news" class="srcbe-inline-retry srcbe-inline-retry-hidden" type="button">Retry Coverage Scan</button>
               <button id="srcbe-scan-button" class="srcbe-scan-button" type="button">
-                <span>Scan Negative News</span>
+                <span>Scan Coverage Signals</span>
                 <i aria-hidden="true"></i>
               </button>
             </article>
@@ -197,12 +197,12 @@
           <div class="srcbe-drawer-head">
             <div>
               <p class="srcbe-kicker">Scan Results</p>
-              <h2 id="srcbe-news-drawer-title">Negative News Scanner</h2>
+              <h2 id="srcbe-news-drawer-title">Coverage Signal Scanner</h2>
             </div>
             <button class="srcbe-icon-button" id="srcbe-close-drawer" type="button" aria-label="Close news drawer">&times;</button>
           </div>
           <p id="srcbe-drawer-status" class="srcbe-drawer-status" role="status" aria-live="polite" aria-atomic="true">Ready to scan.</p>
-          <button id="srcbe-retry-news-drawer" class="srcbe-inline-retry srcbe-inline-retry-hidden" type="button">Retry News Scan</button>
+          <button id="srcbe-retry-news-drawer" class="srcbe-inline-retry srcbe-inline-retry-hidden" type="button">Retry Coverage Scan</button>
           <div id="srcbe-news-list" class="srcbe-news-list"></div>
         </aside>
       </section>
@@ -610,7 +610,7 @@
     openNewsDrawer();
     elements.scanButton.disabled = true;
     elements.rescanNewsButton.disabled = true;
-    setNewsState("loading", `Scanning negative-news signals (${filterLabel})...`);
+    setNewsState("loading", `Scanning coverage signals (${filterLabel})...`);
     resetNewsResultsState(true);
 
     try {
@@ -635,7 +635,7 @@
 
       if (!articles.length) {
         resetNewsResultsState();
-        setNewsState("empty", `No negative-news style matches found (${activeFilterLabel}).`);
+        setNewsState("empty", `No coverage signal matches found (${activeFilterLabel}).`);
         return;
       }
 

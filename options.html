@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Right-Click Options</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main class="settings-shell">
+    <header>
+      <p class="eyebrow">Smart Right-Click</p>
+      <h1>Options</h1>
+      <p class="lede">Manage provider connectivity, privacy controls, and local debug behavior.</p>
+    </header>
+
+    <section class="panel" aria-labelledby="provider-heading">
+      <div>
+        <h2 id="provider-heading">Coverage Provider</h2>
+        <p>Coverage scanning uses a backend proxy so provider API keys stay off the client.</p>
+      </div>
+
+      <label class="field">
+        <span>News proxy endpoint</span>
+        <input id="news-proxy-url" type="url" autocomplete="off" spellcheck="false">
+      </label>
+
+      <label class="check-row">
+        <input id="enable-news-scan" type="checkbox">
+        <span>Enable coverage scanning</span>
+      </label>
+
+      <div class="button-row">
+        <button id="save-settings" type="button">Save</button>
+        <button id="test-proxy" type="button" class="secondary">Test Proxy</button>
+      </div>
+
+      <p id="settings-status" class="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="privacy-heading">
+      <div>
+        <h2 id="privacy-heading">Privacy</h2>
+        <p>Analysis starts only after you highlight text and choose the context-menu action.</p>
+      </div>
+
+      <ul class="plain-list">
+        <li>Selected text is sent to Wikipedia/Wikidata to resolve summaries and data fields.</li>
+        <li>Coverage scanning is optional and sends selected text plus filters to your configured proxy.</li>
+        <li>Provider API keys belong on the proxy, not in the extension package.</li>
+        <li>The extension does not persist selected text history unless a future local-history feature is explicitly enabled.</li>
+      </ul>
+    </section>
+
+    <section class="panel" aria-labelledby="debug-heading">
+      <div>
+        <h2 id="debug-heading">Developer</h2>
+        <p>Debug logs are local service-worker logs for cache and request diagnostics.</p>
+      </div>
+
+      <label class="check-row">
+        <input id="debug" type="checkbox">
+        <span>Enable debug logging</span>
+      </label>
+    </section>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>

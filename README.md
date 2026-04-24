@@ -9,7 +9,7 @@ Highlight text on any webpage -> right-click -> choose **Analyze Selection** -> 
 - ambiguity-aware candidate picker when multiple close matches exist
 - Wikipedia summary
 - dynamic entity data card (table + image)
-- animated right-side negative-news scanner drawer
+- animated right-side coverage-signal scanner drawer
 
 ## Video Demo
 
@@ -34,11 +34,12 @@ No open-source license is granted. Do not copy, redistribute, publish, sublicens
    - candidate picker for ambiguous selections (top 3 choices)
    - full description (Wikipedia intro)
    - image + dynamic table fields from Wikidata when available
-5. On **Scan Negative News**:
+5. On **Scan Coverage Signals**:
    - opens a right sliding drawer
-   - calls all configured news providers (GNews + NewsAPI)
+   - calls your configured news proxy
    - canonicalizes, deduplicates, and deterministically ranks results
    - labels provider attribution on status and per result row
+   - frames results as provider matches, not factual conclusions
 
 ## File Tree
 
@@ -49,6 +50,10 @@ smart-right-click/
   contentScript.js
   overlay.css
   config.example.js
+  options.html
+  popup.html
+  server/
+    newsProxy.js
   demo/
     smart-right-click-demo.mp4
   icons/
@@ -65,20 +70,20 @@ smart-right-click/
 - MV3 config
 - service worker entry: `background.js`
 - permissions: `activeTab`, `contextMenus`, `scripting`
-- host permissions for Wikipedia, Wikidata, GNews, NewsAPI
+- host permissions for Wikipedia, Wikidata, and the configured local news proxy
 
 ### `background.js`
 - creates one context menu item on install
 - captures selected text
 - injects the same-page overlay into the active webpage
 - serves candidate search endpoint (`SMART_RIGHT_CLICK_SEARCH_CANDIDATES`) for ambiguity resolution
-- fetches Wikipedia, Wikidata, GNews, and NewsAPI data for the overlay
+- fetches Wikipedia/Wikidata data and routes coverage scans through the configured backend proxy
 - skips protected/non-injectable pages with a silent no-op + console warning
 
 ### `contentScript.js`
 - owns the injected overlay UI
 - renders and controls disambiguation picker (click + keyboard)
-- renders the data card, description panel, and negative-news drawer on the same page
+- renders the data card, description panel, and coverage-signal drawer on the same page
 - requests external data from the background service worker through extension messages
 
 ### `overlay.css`
@@ -93,19 +98,27 @@ smart-right-click/
 
 ## Setup
 
-## 1) Configure API Keys
+## 1) Configure Local Proxy
 
-Copy `config.example.js` to `config.js`, then edit `config.js`:
+Copy `config.example.js` to `config.js`, then edit `config.js` if your proxy is not running on the default local URL:
 
 ```js
 const CONFIG = {
-  GNEWS_API_KEY: "YOUR_GNEWS_KEY",
-  NEWS_API_KEY: "YOUR_NEWSAPI_KEY"
+  NEWS_PROXY_URL: "http://localhost:8787/scan-news",
+  DEBUG: false
 };
 ```
 
-Never commit real API keys.
+Never commit real API keys. Provider keys belong on the proxy server, not in the extension package.
 Set `DEBUG` to `true` only when you want local service-worker logs for cache hits, misses, expiry, and eviction.
+
+For local coverage scanning, run the proxy with provider keys in your shell environment:
+
+```sh
+$env:GNEWS_API_KEY="YOUR_GNEWS_KEY"
+$env:NEWS_API_KEY="YOUR_NEWSAPI_KEY"
+npm run dev:news-proxy
+```
 
 ## 2) Load Extension (Chrome)
 
@@ -136,8 +149,8 @@ Set `DEBUG` to `true` only when you want local service-worker logs for cache hit
 7. Use description quick actions:
    - `Copy Summary` copies title + summary + key fields
    - `Open Wiki` opens the resolved Wikipedia page
-   - `Rescan` triggers a fresh news scan with current filters
-8. Click `Scan Negative News` to open the overlay drawer and fetch news
+   - `Rescan` triggers a fresh coverage scan with current filters
+8. Click `Scan Coverage Signals` to open the overlay drawer and fetch provider matches
 9. Press `Esc` to close picker first, then drawer/overlay
 10. On slow/error conditions:
    - skeleton placeholders appear while loading summary/card/news
@@ -148,7 +161,15 @@ Set `DEBUG` to `true` only when you want local service-worker logs for cache hit
 
 - Summary + image: **Wikipedia API**
 - Structured fields: **Wikidata API**
-- News scanning: **GNews API + NewsAPI** (aggregate mode)
+- Coverage scanning: configured backend proxy, which can aggregate **GNews API + NewsAPI**
+
+## Privacy Notes
+
+- Analysis starts only after you highlight text and choose `Analyze Selection`.
+- Selected text is sent to Wikipedia/Wikidata for summary and structured entity data.
+- Coverage scanning is optional and manually triggered; when used, selected text and filters are sent to your configured news proxy.
+- The extension should not ship provider API keys. Use the backend proxy for production/provider calls.
+- The extension does not persist selected text history unless a future local-history feature is explicitly enabled.
 
 ## Automated Tests
 
@@ -181,7 +202,7 @@ The suite covers candidate picker behavior, summary/card rendering, news loading
 - Data-card rows with sources show `View source statement` links
 - Citation links open in a new tab and point to the exact Wikidata statement anchor
 - Rows without citation source show `Source unavailable`
-- User can change news scan range (`24h`, `7d`, `30d`) before scanning
+- User can change coverage scan range (`24h`, `7d`, `30d`) before scanning
 - Trusted source toggle changes news fetch behavior
 - Scan status text shows active filters for loading/results/empty/error states
 - Quick actions are visible in description panel and keyboard-accessible
@@ -194,17 +215,17 @@ The suite covers candidate picker behavior, summary/card rendering, news loading
 - Layout remains visually stable during async transitions
 - Scan opens right-side drawer with animation
 - Drawer is scrollable and closable (`X`, backdrop, `Esc`)
-- News status shows provider usage
-- News rows show provider attribution
-- News rows are deduplicated across providers when only tracking parameters differ
+- Coverage status shows provider usage
+- Coverage rows show provider attribution
+- Coverage rows are deduplicated across providers when only tracking parameters differ
 
 ## Known Limitations
 
 - Entity detection is heuristic (demo quality)
-- Client-side API keys are exposed (POC choice)
+- Production deployments need a controlled backend proxy URL and exact host permission entry
 - Provider quotas and plan restrictions apply
 - Wikipedia/Wikidata coverage varies by entity
-- News quality and dedupe depend on provider response data
+- Coverage quality and dedupe depend on provider response data
 
 ## Sharing Safely
 
