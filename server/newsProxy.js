@@ -197,7 +197,8 @@ async function fetchFromGNews(text, filters) {
     title: article.title,
     url: article.url,
     source: article.source && article.source.name,
-    publishedAt: article.publishedAt
+    publishedAt: article.publishedAt,
+    isTrustedSource: isTrustedNewsDomain(getArticleHostname(article.url))
   })).filter(isValidArticle), filters).slice(0, 5);
 }
 
@@ -233,7 +234,8 @@ async function fetchFromNewsApi(text, filters) {
     title: article.title,
     url: article.url,
     source: article.source && article.source.name,
-    publishedAt: article.publishedAt
+    publishedAt: article.publishedAt,
+    isTrustedSource: isTrustedNewsDomain(getArticleHostname(article.url))
   })).filter(isValidArticle), filters).slice(0, 5);
 }
 

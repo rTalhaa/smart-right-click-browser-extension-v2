@@ -142,7 +142,8 @@ test("renders news loading, success, empty, error, and retry states", async ({ p
             url: "https://example.com/openai-lawsuit",
             source: "Example News",
             publishedAt: "2026-04-20T12:00:00Z",
-            providers: ["GNews"]
+            providers: ["GNews", "NewsAPI"],
+            isTrustedSource: true
           }
         ],
         providersUsed: ["GNews"],
@@ -166,6 +167,8 @@ test("renders news loading, success, empty, error, and retry states", async ({ p
   await expect(page.locator("#srcbe-close-drawer")).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(page.locator("#srcbe-news-list a")).toBeFocused();
+  await expect(page.locator(".srcbe-badge", { hasText: "Provider overlap" })).toBeVisible();
+  await expect(page.locator(".srcbe-badge", { hasText: "Trusted source" })).toBeVisible();
   await page.locator("#srcbe-close-drawer").click();
 
   await page.evaluate(() => {

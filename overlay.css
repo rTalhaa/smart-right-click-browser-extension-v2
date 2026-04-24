@@ -912,6 +912,27 @@
   line-height: 1.35 !important;
 }
 
+#smart-right-click-overlay-root .srcbe-badges {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  margin-top: 8px !important;
+}
+
+#smart-right-click-overlay-root .srcbe-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  min-height: 20px !important;
+  border: 1px solid rgba(202, 167, 255, 0.28) !important;
+  border-radius: 999px !important;
+  background: rgba(169, 101, 255, 0.16) !important;
+  color: #e8dcff !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+  padding: 0 8px !important;
+}
+
 #smart-right-click-overlay-root .srcbe-article-skeleton:hover {
   transform: none !important;
   border-color: rgba(202, 167, 255, 0.26) !important;

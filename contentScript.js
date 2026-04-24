@@ -32,6 +32,7 @@
   let latestNewsRequestToken = 0;
   let latestSummaryData = null;
   let latestCardFields = [];
+  let latestCoverageArticles = [];
   let previouslyFocusedElement = null;
   let drawerReturnFocusElement = null;
   const newsFilters = {
@@ -54,6 +55,7 @@
     resetCandidateState();
     latestSummaryData = null;
     latestCardFields = [];
+    latestCoverageArticles = [];
     latestEntityQueryText = payload && payload.text ? payload.text : "";
     latestEntityCandidate = null;
 
@@ -184,7 +186,7 @@
             <p class="srcbe-kicker">Description</p>
             <h2 id="srcbe-description-title">Loading description...</h2>
             <div class="srcbe-quick-actions" role="toolbar" aria-label="Quick actions">
-              <button id="srcbe-copy-summary" class="srcbe-action-button" type="button">Copy Summary</button>
+              <button id="srcbe-copy-summary" class="srcbe-action-button" type="button">Copy Report</button>
               <button id="srcbe-open-wiki" class="srcbe-action-button" type="button">Open Wiki</button>
               <button id="srcbe-rescan-news" class="srcbe-action-button" type="button">Rescan</button>
             </div>
@@ -307,6 +309,7 @@
 
       renderSummary(response.data.summary);
       renderEntityCard(response.data.card, text);
+      saveAnalysisHistory();
       setEntityLoadingState(false);
       setStatus("success", "Analysis ready on this page.");
     } catch (error) {
@@ -643,6 +646,7 @@
       setNewsState("success", `${providerPrefix}Active filters: ${activeFilterLabel}.`);
       elements.resultCount.hidden = false;
       elements.resultCount.textContent = `${articles.length} result${articles.length === 1 ? "" : "s"}`;
+      latestCoverageArticles = articles;
       renderArticles(articles);
     } catch (error) {
       if (requestToken !== latestNewsRequestToken || !elements.root || !document.documentElement.contains(elements.root)) {
@@ -663,6 +667,7 @@
   function resetNewsResultsState(withSkeleton = false) {
     elements.newsList.replaceChildren();
     elements.resultCount.hidden = true;
+    latestCoverageArticles = [];
 
     if (withSkeleton) {
       renderNewsSkeletonRows();
@@ -758,8 +763,25 @@
       `Summary: ${summary || "No summary available."}`,
       "",
       "Key Fields:",
-      keyFields.length ? keyFields.join("\n") : "- Not available"
+      keyFields.length ? keyFields.join("\n") : "- Not available",
+      "",
+      "Coverage Signals:",
+      buildCoverageReportLines()
     ].join("\n");
+  }
+
+  function buildCoverageReportLines() {
+    if (!latestCoverageArticles.length) {
+      return "- Not scanned or no matches shown.";
+    }
+
+    return latestCoverageArticles
+      .slice(0, 8)
+      .map((article) => {
+        const providers = Array.isArray(article.providers) && article.providers.length ? article.providers.join(" + ") : article.provider || "Unknown provider";
+        return `- ${article.title || "Untitled"} (${providers}) ${article.url || ""}`.trim();
+      })
+      .join("\n");
   }
 
   async function writeClipboard(value) {
@@ -852,14 +874,55 @@
         : `${article.provider || "Unknown"} API`;
       meta.textContent = [providerLabel, article.source || "Unknown source", formatDate(article.publishedAt)].filter(Boolean).join(" - ");
 
+      const badges = buildArticleBadges(article);
       const body = document.createElement("div");
-      body.append(title, meta);
+      body.append(title, meta, badges);
 
       item.append(number, body);
       fragment.append(item);
     });
 
     elements.newsList.replaceChildren(fragment);
+  }
+
+  function buildArticleBadges(article) {
+    const badges = document.createElement("div");
+    badges.className = "srcbe-badges";
+
+    if (Array.isArray(article.providers) && article.providers.length > 1) {
+      badges.append(createBadge("Provider overlap"));
+    }
+
+    if (article.isTrustedSource) {
+      badges.append(createBadge("Trusted source"));
+    }
+
+    if (isRecentArticle(article.publishedAt)) {
+      badges.append(createBadge("Recent"));
+    }
+
+    if (!badges.children.length) {
+      badges.append(createBadge("Provider match"));
+    }
+
+    return badges;
+  }
+
+  function createBadge(label) {
+    const badge = document.createElement("span");
+    badge.className = "srcbe-badge";
+    badge.textContent = label;
+    return badge;
+  }
+
+  function isRecentArticle(value) {
+    const timestamp = Date.parse(value || "");
+
+    if (Number.isNaN(timestamp)) {
+      return false;
+    }
+
+    return Date.now() - timestamp <= 7 * 24 * 60 * 60 * 1000;
   }
 
   function retryEntityFetch() {
@@ -870,6 +933,38 @@
     }
 
     loadEntityDetailsWithCandidate(nextText, latestEntityCandidate);
+  }
+
+  async function saveAnalysisHistory() {
+    if (!chrome.storage || !chrome.storage.sync || !chrome.storage.local || !latestSummaryData) {
+      return;
+    }
+
+    try {
+      const settings = await chrome.storage.sync.get({ enableHistory: false });
+
+      if (!settings.enableHistory) {
+        return;
+      }
+
+      const historyEntry = {
+        query: latestEntityQueryText || currentPayload.text || "",
+        title: latestSummaryData.title || "",
+        summary: latestSummaryData.summary || "",
+        wikiUrl: buildResolvedWikiUrl(),
+        fields: latestCardFields.slice(0, 8),
+        createdAt: Date.now()
+      };
+      const stored = await chrome.storage.local.get({ analysisHistory: [] });
+      const history = Array.isArray(stored.analysisHistory) ? stored.analysisHistory : [];
+      const deduped = history.filter((entry) => normalizeText(entry.title || entry.query) !== normalizeText(historyEntry.title || historyEntry.query));
+
+      await chrome.storage.local.set({
+        analysisHistory: [historyEntry, ...deduped].slice(0, 20)
+      });
+    } catch (error) {
+      console.warn("Unable to save local analysis history.", error);
+    }
   }
 
   function retryNewsFetch() {
@@ -1172,5 +1267,9 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#039;");
+  }
+
+  function normalizeText(value) {
+    return String(value || "").replace(/\s+/g, " ").trim().toLowerCase();
   }
 })();

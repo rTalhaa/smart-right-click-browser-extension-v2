@@ -10,6 +10,7 @@ Highlight text on any webpage -> right-click -> choose **Analyze Selection** -> 
 - Wikipedia summary
 - dynamic entity data card (table + image)
 - animated right-side coverage-signal scanner drawer
+- toolbar popup with settings/status and optional local history
 
 ## Video Demo
 
@@ -40,6 +41,7 @@ No open-source license is granted. Do not copy, redistribute, publish, sublicens
    - canonicalizes, deduplicates, and deterministically ranks results
    - labels provider attribution on status and per result row
    - frames results as provider matches, not factual conclusions
+   - shows lightweight badges for provider overlap, trusted source, and recency signals
 
 ## File Tree
 
@@ -147,7 +149,7 @@ npm run dev:news-proxy
    - time range: `24h`, `7d`, or `30d`
    - source quality: `Trusted Sources` on/off
 7. Use description quick actions:
-   - `Copy Summary` copies title + summary + key fields
+   - `Copy Report` copies title + summary + key fields + shown coverage links
    - `Open Wiki` opens the resolved Wikipedia page
    - `Rescan` triggers a fresh coverage scan with current filters
 8. Click `Scan Coverage Signals` to open the overlay drawer and fetch provider matches
@@ -170,6 +172,7 @@ npm run dev:news-proxy
 - Coverage scanning is optional and manually triggered; when used, selected text and filters are sent to your configured news proxy.
 - The extension should not ship provider API keys. Use the backend proxy for production/provider calls.
 - The extension does not persist selected text history unless a future local-history feature is explicitly enabled.
+- Local history is opt-in from Options, stored only in `chrome.storage.local`, and can be cleared from Options.
 - Wikidata entity and label cache entries may use `chrome.storage.session` for short-lived performance across service-worker restarts; arbitrary selected-text summaries are kept in memory only.
 
 ## Automated Tests
@@ -224,7 +227,7 @@ See [RELEASE.md](RELEASE.md) for permission justifications, store-readiness chec
 - Trusted source toggle changes news fetch behavior
 - Scan status text shows active filters for loading/results/empty/error states
 - Quick actions are visible in description panel and keyboard-accessible
-- Copy Summary output includes title, summary, and key fields
+- Copy Report output includes title, summary, key fields, and shown coverage links
 - Open Wiki opens the resolved entity page when available
 - Rescan resets news results and triggers a fresh fetch
 - Skeleton UI appears for summary/card/news loading paths
@@ -236,6 +239,8 @@ See [RELEASE.md](RELEASE.md) for permission justifications, store-readiness chec
 - Coverage status shows provider usage
 - Coverage rows show provider attribution
 - Coverage rows are deduplicated across providers when only tracking parameters differ
+- Coverage rows show source-quality/confidence badges without relying on color alone
+- Optional local history can be enabled and cleared from Options
 
 ## Known Limitations
 

@@ -3,15 +3,18 @@
 const DEFAULT_SETTINGS = {
   newsProxyUrl: "http://localhost:8787/scan-news",
   enableNewsScan: true,
+  enableHistory: false,
   debug: false
 };
 
 const elements = {
   newsProxyUrl: document.querySelector("#news-proxy-url"),
   enableNewsScan: document.querySelector("#enable-news-scan"),
+  enableHistory: document.querySelector("#enable-history"),
   debug: document.querySelector("#debug"),
   saveSettings: document.querySelector("#save-settings"),
   testProxy: document.querySelector("#test-proxy"),
+  clearHistory: document.querySelector("#clear-history"),
   status: document.querySelector("#settings-status")
 };
 
@@ -21,10 +24,12 @@ async function initOptions() {
   const settings = await loadSettings();
   elements.newsProxyUrl.value = settings.newsProxyUrl;
   elements.enableNewsScan.checked = settings.enableNewsScan;
+  elements.enableHistory.checked = settings.enableHistory;
   elements.debug.checked = settings.debug;
 
   elements.saveSettings.addEventListener("click", saveSettings);
   elements.testProxy.addEventListener("click", testProxy);
+  elements.clearHistory.addEventListener("click", clearHistory);
 }
 
 async function loadSettings() {
@@ -39,12 +44,18 @@ async function saveSettings() {
   const settings = {
     newsProxyUrl: normalizeUrl(elements.newsProxyUrl.value) || DEFAULT_SETTINGS.newsProxyUrl,
     enableNewsScan: elements.enableNewsScan.checked,
+    enableHistory: elements.enableHistory.checked,
     debug: elements.debug.checked
   };
 
   await chrome.storage.sync.set(settings);
   elements.newsProxyUrl.value = settings.newsProxyUrl;
   setStatus("Settings saved.");
+}
+
+async function clearHistory() {
+  await chrome.storage.local.remove("analysisHistory");
+  setStatus("Local history cleared.");
 }
 
 async function testProxy() {
