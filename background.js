@@ -33,6 +33,7 @@ const NEWS_TIME_RANGE_TO_DAYS = {
   "7d": 7,
   "30d": 30
 };
+const API_TIMEOUT_MS = 12000;
 const TRUSTED_NEWS_DOMAINS = [
   "reuters.com",
   "apnews.com",
@@ -142,7 +143,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       .then((data) => sendResponse({ ok: true, data }))
       .catch((error) => {
         console.error("Entity request failed:", error);
-        sendResponse({ ok: false, error: "Unable to fetch summary right now." });
+        sendResponse({ ok: false, error: getEntityErrorMessage(error) });
       });
     return true;
   }
@@ -152,7 +153,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       .then((data) => sendResponse({ ok: true, data }))
       .catch((error) => {
         console.error("Candidate search failed:", error);
-        sendResponse({ ok: false, error: "Unable to search candidates right now." });
+        sendResponse({ ok: false, error: getCandidateErrorMessage(error) });
       });
     return true;
   }
@@ -304,7 +305,7 @@ async function searchEntityCandidates(text) {
   url.searchParams.set("format", "json");
   url.searchParams.set("origin", "*");
 
-  const response = await fetch(url.toString());
+  const response = await fetchWithTimeout(url.toString(), { label: "Wikipedia candidate search" });
 
   if (!response.ok) {
     throw new Error(`Wikipedia candidate search failed with status ${response.status}`);
@@ -417,7 +418,7 @@ async function fetchWikipediaSummary(text) {
   url.searchParams.set("format", "json");
   url.searchParams.set("origin", "*");
 
-  const response = await fetch(url.toString());
+  const response = await fetchWithTimeout(url.toString(), { label: "Wikipedia extract request" });
 
   if (!response.ok) {
     throw new Error(`Wikipedia extract request failed with status ${response.status}`);
@@ -489,7 +490,7 @@ async function fetchWikipediaSummaryByTitle(title, preferredWikibaseItemId = "")
   url.searchParams.set("format", "json");
   url.searchParams.set("origin", "*");
 
-  const response = await fetch(url.toString());
+  const response = await fetchWithTimeout(url.toString(), { label: "Wikipedia title request" });
 
   if (!response.ok) {
     throw new Error(`Wikipedia title request failed with status ${response.status}`);
@@ -934,7 +935,7 @@ async function fetchWikidataEntity(entityId) {
   }
 
   const url = `https://www.wikidata.org/wiki/Special:EntityData/${encodeURIComponent(entityId)}.json`;
-  const response = await fetch(url);
+  const response = await fetchWithTimeout(url, { label: "Wikidata entity request" });
 
   if (!response.ok) {
     throw new Error(`Wikidata entity request failed with status ${response.status}`);
@@ -964,7 +965,7 @@ async function fetchWikidataLabels(ids) {
     url.searchParams.set("format", "json");
     url.searchParams.set("origin", "*");
 
-    const response = await fetch(url.toString());
+    const response = await fetchWithTimeout(url.toString(), { label: "Wikidata labels request" });
 
     if (!response.ok) {
       throw new Error(`Wikidata labels request failed with status ${response.status}`);
@@ -1163,7 +1164,11 @@ async function fetchNegativeNews(text, filtersInput) {
 
   const providerErrors = providerResults
     .filter((item) => item.error)
-    .map((item) => ({ name: item.name, message: item.error && item.error.message ? item.error.message : "Request failed" }));
+    .map((item) => ({
+      name: item.name,
+      message: item.error && item.error.message ? item.error.message : "Request failed",
+      code: item.error && item.error.code ? item.error.code : ""
+    }));
 
   const providersUsed = providerResults
     .filter((item) => item.articles.length > 0)
@@ -1171,7 +1176,9 @@ async function fetchNegativeNews(text, filtersInput) {
 
   if (!providersUsed.length && providerErrors.length === providers.length) {
     const aggregateError = new Error(providerErrors.map((item) => `${item.name}: ${item.message}`).join(" | "));
-    aggregateError.code = "ALL_NEWS_PROVIDERS_FAILED";
+    aggregateError.code = providerErrors.every((item) => item.code === "REQUEST_TIMEOUT")
+      ? "NEWS_TIMEOUT"
+      : "ALL_NEWS_PROVIDERS_FAILED";
     throw aggregateError;
   }
 
@@ -1194,7 +1201,7 @@ async function fetchFromGNews(text, filters) {
   url.searchParams.set("from", buildIsoFromDate(filters.days));
   url.searchParams.set("apikey", getConfigValue("GNEWS_API_KEY"));
 
-  const response = await fetch(url.toString());
+  const response = await fetchWithTimeout(url.toString(), { label: "GNews request" });
 
   if (!response.ok) {
     throw new Error(`GNews request failed with status ${response.status}`);
@@ -1227,7 +1234,7 @@ async function fetchFromNewsApi(text, filters) {
   }
   url.searchParams.set("apiKey", getConfigValue("NEWS_API_KEY"));
 
-  const response = await fetch(url.toString());
+  const response = await fetchWithTimeout(url.toString(), { label: "NewsAPI request" });
 
   if (!response.ok) {
     throw new Error(`NewsAPI request failed with status ${response.status}`);
@@ -1314,6 +1321,33 @@ function getConfigValue(key) {
 
 function isConfiguredApiKey(value) {
   return Boolean(value && !value.startsWith("YOUR_") && value !== "PASTE_KEY_HERE");
+}
+
+async function fetchWithTimeout(input, options = {}) {
+  const timeoutMs = Math.max(1, Number(options.timeoutMs) || API_TIMEOUT_MS);
+  const label = options.label || "Request";
+  const { label: _label, timeoutMs: _timeoutMs, ...fetchOptions } = options;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => {
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    return await fetch(input, {
+      ...fetchOptions,
+      signal: controller.signal
+    });
+  } catch (error) {
+    if (error && error.name === "AbortError") {
+      const timeoutError = new Error(`${label} timed out after ${timeoutMs}ms.`);
+      timeoutError.code = "REQUEST_TIMEOUT";
+      throw timeoutError;
+    }
+
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 function isDebugEnabled() {
@@ -1576,7 +1610,27 @@ function getNewsErrorMessage(error) {
     return "Unable to fetch news right now. Add a GNews or NewsAPI key in config.js.";
   }
 
+  if (error && (error.code === "NEWS_TIMEOUT" || error.code === "REQUEST_TIMEOUT")) {
+    return "News providers took too long to respond. Please retry in a moment.";
+  }
+
   return "Unable to fetch news right now.";
+}
+
+function getEntityErrorMessage(error) {
+  if (error && error.code === "REQUEST_TIMEOUT") {
+    return "Wikipedia or Wikidata took too long to respond. Please retry in a moment.";
+  }
+
+  return "Unable to fetch summary right now.";
+}
+
+function getCandidateErrorMessage(error) {
+  if (error && error.code === "REQUEST_TIMEOUT") {
+    return "Candidate search took too long to respond.";
+  }
+
+  return "Unable to search candidates right now.";
 }
 
 function normalizeCacheKey(value) {

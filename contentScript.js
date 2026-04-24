@@ -27,7 +27,9 @@
   let isPickerOpen = false;
   let activeCandidateIndex = 0;
   let selectedCandidate = null;
+  let latestCandidateRequestToken = 0;
   let latestEntityRequestToken = 0;
+  let latestNewsRequestToken = 0;
   let latestSummaryData = null;
   let latestCardFields = [];
   const newsFilters = {
@@ -81,7 +83,9 @@
     isPickerOpen = false;
     activeCandidateIndex = 0;
     selectedCandidate = null;
+    latestCandidateRequestToken = 0;
     latestEntityRequestToken = 0;
+    latestNewsRequestToken = 0;
   }
 
   function buildOverlayMarkup(payload) {
@@ -311,11 +315,17 @@
   }
 
   async function startCandidateDiscovery(text) {
+    const requestToken = ++latestCandidateRequestToken;
+
     try {
       const response = await sendMessage({
         type: "SMART_RIGHT_CLICK_SEARCH_CANDIDATES",
         text
       });
+
+      if (requestToken !== latestCandidateRequestToken || !elements.root || !document.documentElement.contains(elements.root)) {
+        return true;
+      }
 
       if (!response.ok) {
         throw new Error(response.error || "Unable to search candidates right now.");
@@ -337,6 +347,10 @@
       renderCandidateList();
       return true;
     } catch (error) {
+      if (requestToken !== latestCandidateRequestToken || !elements.root || !document.documentElement.contains(elements.root)) {
+        return true;
+      }
+
       console.warn("Candidate discovery skipped:", error);
       closeCandidatePicker();
       setCandidateSelectionMode(false);
@@ -570,7 +584,9 @@
   }
 
   async function scanNews() {
+    const requestToken = ++latestNewsRequestToken;
     const filterLabel = buildFilterStatusLabel(newsFilters);
+    const requestFilters = { ...newsFilters };
     openNewsDrawer();
     elements.scanButton.disabled = true;
     elements.rescanNewsButton.disabled = true;
@@ -581,8 +597,12 @@
       const response = await sendMessage({
         type: "SMART_RIGHT_CLICK_SCAN_NEWS",
         text: currentPayload.text,
-        filters: newsFilters
+        filters: requestFilters
       });
+
+      if (requestToken !== latestNewsRequestToken || !elements.root || !document.documentElement.contains(elements.root)) {
+        return;
+      }
 
       if (!response.ok) {
         throw new Error(response.error || "Unable to fetch news right now.");
@@ -605,12 +625,18 @@
       elements.resultCount.textContent = `${articles.length} result${articles.length === 1 ? "" : "s"}`;
       renderArticles(articles);
     } catch (error) {
+      if (requestToken !== latestNewsRequestToken || !elements.root || !document.documentElement.contains(elements.root)) {
+        return;
+      }
+
       console.error("Overlay news scan failed:", error);
       resetNewsResultsState();
       setNewsState("error", `${error.message || "Unable to fetch news right now."} (${filterLabel})`, { showRetry: true });
     } finally {
-      elements.scanButton.disabled = false;
-      elements.rescanNewsButton.disabled = false;
+      if (requestToken === latestNewsRequestToken && elements.root && document.documentElement.contains(elements.root)) {
+        elements.scanButton.disabled = false;
+        elements.rescanNewsButton.disabled = false;
+      }
     }
   }
 
@@ -841,6 +867,9 @@
   }
 
   function closeOverlay() {
+    latestCandidateRequestToken += 1;
+    latestEntityRequestToken += 1;
+    latestNewsRequestToken += 1;
     closeNewsDrawer();
 
     if (!elements.root) {
