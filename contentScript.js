@@ -948,11 +948,12 @@
       return;
     }
 
-    const focusableElements = getFocusableElements(elements.root);
+    const focusContainer = getActiveFocusContainer();
+    const focusableElements = getFocusableElements(focusContainer);
 
     if (!focusableElements.length) {
       event.preventDefault();
-      focusInitialOverlayControl();
+      focusFallbackForContainer(focusContainer);
       return;
     }
 
@@ -960,7 +961,7 @@
     const lastElement = focusableElements[focusableElements.length - 1];
     const activeElement = document.activeElement;
 
-    if (event.shiftKey && (!activeElement || activeElement === firstElement || !elements.root.contains(activeElement))) {
+    if (event.shiftKey && (!activeElement || activeElement === firstElement || !focusContainer.contains(activeElement))) {
       event.preventDefault();
       lastElement.focus({ preventScroll: true });
       return;
@@ -970,6 +971,23 @@
       event.preventDefault();
       firstElement.focus({ preventScroll: true });
     }
+  }
+
+  function getActiveFocusContainer() {
+    if (elements.newsDrawer && elements.newsDrawer.classList.contains("srcbe-is-open")) {
+      return elements.newsDrawer;
+    }
+
+    return elements.root;
+  }
+
+  function focusFallbackForContainer(container) {
+    if (container === elements.newsDrawer && elements.closeDrawer) {
+      elements.closeDrawer.focus({ preventScroll: true });
+      return;
+    }
+
+    focusInitialOverlayControl();
   }
 
   function getFocusableElements(container) {

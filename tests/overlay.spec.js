@@ -159,6 +159,13 @@ test("renders news loading, success, empty, error, and retry states", async ({ p
   await expect(page.locator("#srcbe-news-status")).toContainText("Scanning coverage signals");
   await expect(page.locator("#srcbe-news-list .srcbe-article")).toHaveCount(1);
   await expect(page.locator("#srcbe-news-status")).toContainText("Fetched via GNews API");
+  await expect(page.locator("#srcbe-close-drawer")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#srcbe-news-list a")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#srcbe-close-drawer")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.locator("#srcbe-news-list a")).toBeFocused();
   await page.locator("#srcbe-close-drawer").click();
 
   await page.evaluate(() => {
