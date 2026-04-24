@@ -7,6 +7,7 @@
     "dev:news-proxy": "node server/newsProxy.js",
     "package": "powershell -ExecutionPolicy Bypass -File scripts/package-extension.ps1",
     "test": "playwright test",
+    "test:extension": "powershell -ExecutionPolicy Bypass -Command \"$env:RUN_EXTENSION_LOAD_TESTS='1'; npx playwright test tests/extension-load.spec.js --headed\"",
     "test:smoke": "playwright test tests/overlay.spec.js tests/background.spec.js"
   },
   "devDependencies": {

@@ -13,8 +13,8 @@
     "https://en.wikipedia.org/*",
     "https://*.wikipedia.org/*",
     "https://www.wikidata.org/*",
-    "http://localhost:8787/*",
-    "http://127.0.0.1:8787/*"
+    "http://localhost/*",
+    "http://127.0.0.1/*"
   ],
   "optional_host_permissions": [
     "https://*/*"

@@ -187,6 +187,12 @@ npm test
 
 The suite covers candidate picker behavior, summary/card rendering, news loading/success/empty/error/retry states, and protected-page no-op behavior without requiring live API keys.
 
+Run the real unpacked-extension browser smoke test when a headed Chromium session is available:
+
+```sh
+npm run test:extension
+```
+
 ## Packaging
 
 Run the release checks and package script before trusted distribution:

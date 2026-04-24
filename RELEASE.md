@@ -24,6 +24,7 @@ Use this checklist before packaging Smart Right-Click for browser-store review o
 
 ```sh
 npm test
+npm run test:extension
 npm run package
 ```
 
