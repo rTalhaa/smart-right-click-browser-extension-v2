@@ -34,6 +34,9 @@ const NEWS_TIME_RANGE_TO_DAYS = {
   "30d": 30
 };
 const API_TIMEOUT_MS = 12000;
+const CANDIDATE_MAX_SEARCH_RESULTS = 5;
+const CANDIDATE_MAX_PICKER_OPTIONS = 3;
+const CANDIDATE_PICKER_SCORE_RATIO = 1.35;
 const TRUSTED_NEWS_DOMAINS = [
   "reuters.com",
   "apnews.com",
@@ -300,7 +303,7 @@ async function searchEntityCandidates(text) {
   url.searchParams.set("action", "query");
   url.searchParams.set("list", "search");
   url.searchParams.set("srsearch", cleanText);
-  url.searchParams.set("srlimit", "5");
+  url.searchParams.set("srlimit", String(CANDIDATE_MAX_SEARCH_RESULTS));
   url.searchParams.set("srprop", "snippet");
   url.searchParams.set("format", "json");
   url.searchParams.set("origin", "*");
@@ -313,32 +316,102 @@ async function searchEntityCandidates(text) {
 
   const data = await response.json();
   const matches = data && data.query && Array.isArray(data.query.search) ? data.query.search : [];
-  const rankedMatches = matches.slice(0, 5).map((match, index) => ({
-    title: typeof match.title === "string" ? match.title : "",
-    snippet: stripHtml(match.snippet || ""),
-    score: typeof match.score === "number" ? match.score : Math.max(1, 5 - index)
-  })).filter((match) => Boolean(match.title));
-
-  const hydrated = await Promise.all(
-    rankedMatches.map(async (match) => {
-      const summary = await fetchWikipediaSummary(match.title);
-      const title = summary && summary.title ? summary.title : match.title;
-
-      return {
-        id: summary && summary.wikibaseItemId ? summary.wikibaseItemId : "",
-        title,
-        description: buildCandidateDescription(summary, match.snippet),
-        imageUrl: summary && summary.imageUrl ? summary.imageUrl : "",
-        queryText: title
-      };
-    })
-  );
-
-  const candidates = dedupeCandidates(hydrated).slice(0, 3);
+  const rankedMatches = rankCandidateMatches(matches, cleanText);
+  const hydrated = await hydrateCandidateMatches(rankedMatches);
+  const candidates = dedupeCandidates(hydrated)
+    .sort((left, right) => right.rankingScore - left.rankingScore || left.title.localeCompare(right.title))
+    .slice(0, CANDIDATE_MAX_PICKER_OPTIONS)
+    .map(({ rankingScore: _rankingScore, searchScore: _searchScore, similarityScore: _similarityScore, hydrationError: _hydrationError, ...candidate }) => candidate);
 
   return {
     candidates,
     shouldShowPicker: shouldShowCandidatePicker(cleanText, rankedMatches, candidates.length)
+  };
+}
+
+function rankCandidateMatches(matches, query) {
+  const baseMatches = matches
+    .slice(0, CANDIDATE_MAX_SEARCH_RESULTS)
+    .map((match, index) => ({
+      title: typeof match.title === "string" ? match.title : "",
+      snippet: stripHtml(match.snippet || ""),
+      rawSearchScore: typeof match.score === "number" ? match.score : Math.max(1, CANDIDATE_MAX_SEARCH_RESULTS - index),
+      originalIndex: index
+    }))
+    .filter((match) => Boolean(match.title));
+  const maxSearchScore = Math.max(1, ...baseMatches.map((match) => match.rawSearchScore));
+
+  return baseMatches
+    .map((match) => {
+      const searchScore = match.rawSearchScore / maxSearchScore;
+      const similarityScore = scoreTitleSimilarity(query, match.title);
+
+      return {
+        ...match,
+        score: searchScore,
+        searchScore,
+        similarityScore,
+        rankingScore: searchScore * 0.65 + similarityScore * 0.35
+      };
+    })
+    .sort((left, right) => (
+      right.rankingScore - left.rankingScore
+      || right.searchScore - left.searchScore
+      || left.title.localeCompare(right.title)
+      || left.originalIndex - right.originalIndex
+    ));
+}
+
+async function hydrateCandidateMatches(rankedMatches) {
+  const settled = await Promise.allSettled(
+    rankedMatches.map((match) => hydrateCandidateMatch(match))
+  );
+
+  return settled
+    .map((result, index) => {
+      if (result.status === "fulfilled") {
+        return result.value;
+      }
+
+      const match = rankedMatches[index];
+      console.warn("Candidate summary hydration failed. Falling back to search snippet.", result.reason);
+      return buildFallbackCandidate(match, result.reason);
+    })
+    .filter(Boolean);
+}
+
+async function hydrateCandidateMatch(match) {
+  const summary = await fetchWikipediaSummary(match.title);
+  const title = summary && summary.title ? summary.title : match.title;
+
+  return {
+    id: summary && summary.wikibaseItemId ? summary.wikibaseItemId : "",
+    title,
+    description: buildCandidateDescription(summary, match.snippet),
+    imageUrl: summary && summary.imageUrl ? summary.imageUrl : "",
+    queryText: title,
+    searchScore: match.searchScore,
+    similarityScore: match.similarityScore,
+    rankingScore: match.rankingScore,
+    hydrationError: false
+  };
+}
+
+function buildFallbackCandidate(match, error) {
+  if (!match || !match.title) {
+    return null;
+  }
+
+  return {
+    id: "",
+    title: match.title,
+    description: match.snippet || "Description unavailable right now.",
+    imageUrl: "",
+    queryText: match.title,
+    searchScore: match.searchScore,
+    similarityScore: match.similarityScore,
+    rankingScore: match.rankingScore * 0.9,
+    hydrationError: Boolean(error)
   };
 }
 
@@ -385,9 +458,9 @@ function shouldShowCandidatePicker(query, rankedMatches, candidateCount) {
     return false;
   }
 
-  const firstScore = Math.max(1, Number(rankedMatches[0].score) || 1);
-  const secondScore = Math.max(1, Number(rankedMatches[1].score) || 1);
-  return firstScore / Math.max(secondScore, 1) < 1.35;
+  const firstScore = Math.max(0.01, Number(rankedMatches[0].rankingScore) || 0.01);
+  const secondScore = Math.max(0.01, Number(rankedMatches[1].rankingScore) || 0.01);
+  return firstScore / secondScore < CANDIDATE_PICKER_SCORE_RATIO;
 }
 
 function stripHtml(value) {
@@ -395,6 +468,38 @@ function stripHtml(value) {
     .replace(/<[^>]*>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function scoreTitleSimilarity(query, title) {
+  const queryTokens = tokenizeForSimilarity(query);
+  const titleTokens = tokenizeForSimilarity(title);
+
+  if (!queryTokens.length || !titleTokens.length) {
+    return 0;
+  }
+
+  const titleTokenSet = new Set(titleTokens);
+  const overlapCount = queryTokens.filter((token) => titleTokenSet.has(token)).length;
+  const overlapScore = overlapCount / Math.max(queryTokens.length, titleTokens.length);
+  const normalizedQuery = queryTokens.join(" ");
+  const normalizedTitle = titleTokens.join(" ");
+
+  if (normalizedTitle === normalizedQuery) {
+    return 1;
+  }
+
+  if (normalizedTitle.startsWith(normalizedQuery) || normalizedTitle.includes(` ${normalizedQuery}`)) {
+    return Math.max(0.85, overlapScore);
+  }
+
+  return overlapScore;
+}
+
+function tokenizeForSimilarity(value) {
+  return normalizeCacheKey(value)
+    .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+    .split(/\s+/)
+    .filter(Boolean);
 }
 
 async function fetchWikipediaSummary(text) {

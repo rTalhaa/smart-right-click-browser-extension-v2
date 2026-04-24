@@ -354,6 +354,7 @@
       console.warn("Candidate discovery skipped:", error);
       closeCandidatePicker();
       setCandidateSelectionMode(false);
+      setStatus("loading", "Candidate lookup is unavailable. Continuing with the selected text.");
       return false;
     }
   }
