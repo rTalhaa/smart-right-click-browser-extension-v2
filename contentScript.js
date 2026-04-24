@@ -32,6 +32,8 @@
   let latestNewsRequestToken = 0;
   let latestSummaryData = null;
   let latestCardFields = [];
+  let previouslyFocusedElement = null;
+  let drawerReturnFocusElement = null;
   const newsFilters = {
     timeRange: "7d",
     highQuality: false
@@ -47,6 +49,7 @@
   });
 
   function renderOverlay(payload) {
+    previouslyFocusedElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     removeExistingOverlay();
     resetCandidateState();
     latestSummaryData = null;
@@ -65,6 +68,7 @@
 
     requestAnimationFrame(() => {
       root.classList.add("srcbe-is-visible");
+      focusInitialOverlayControl();
     });
 
     startCandidateDiscovery(payload.text)
@@ -93,7 +97,7 @@
 
     return `
       <div class="srcbe-backdrop" data-close-overlay></div>
-      <section class="srcbe-shell" role="dialog" aria-modal="true" aria-label="Smart Right-Click analysis overlay">
+      <section class="srcbe-shell" role="dialog" aria-modal="true" aria-labelledby="srcbe-query" aria-describedby="srcbe-status" tabindex="-1">
         <div class="srcbe-ambient" aria-hidden="true">
           <span class="srcbe-orb srcbe-orb-a"></span>
           <span class="srcbe-orb srcbe-orb-b"></span>
@@ -103,15 +107,15 @@
           <div class="srcbe-query-plate">
             <h1 id="srcbe-query">${text}</h1>
           </div>
-          <button class="srcbe-icon-button" type="button" aria-label="Close overlay" data-close-overlay>&times;</button>
+          <button id="srcbe-close-overlay" class="srcbe-icon-button" type="button" aria-label="Close overlay" data-close-overlay>&times;</button>
         </header>
 
         <section id="srcbe-candidate-panel" class="srcbe-candidate-panel srcbe-candidate-panel-hidden" aria-label="Entity suggestions">
           <p class="srcbe-kicker">Possible Matches</p>
-          <div id="srcbe-candidate-list" class="srcbe-candidate-list" role="listbox" aria-label="Entity candidate options"></div>
+          <div id="srcbe-candidate-list" class="srcbe-candidate-list" role="listbox" aria-label="Entity candidate options" aria-activedescendant="" aria-expanded="false"></div>
         </section>
 
-        <div class="srcbe-status srcbe-status-hidden" id="srcbe-status" aria-live="polite">
+        <div class="srcbe-status srcbe-status-hidden" id="srcbe-status" role="status" aria-live="polite" aria-atomic="true">
           <span></span>
           <p>Gathering summary and entity details...</p>
           <button id="srcbe-retry-entity" class="srcbe-inline-retry srcbe-inline-retry-hidden" type="button">Retry</button>
@@ -167,7 +171,7 @@
                 </label>
               </div>
               <p id="srcbe-news-filters-active" class="srcbe-news-filters-active"></p>
-              <p id="srcbe-news-status">Scan runs only when triggered.</p>
+              <p id="srcbe-news-status" role="status" aria-live="polite" aria-atomic="true">Scan runs only when triggered.</p>
               <button id="srcbe-retry-news" class="srcbe-inline-retry srcbe-inline-retry-hidden" type="button">Retry News Scan</button>
               <button id="srcbe-scan-button" class="srcbe-scan-button" type="button">
                 <span>Scan Negative News</span>
@@ -189,15 +193,15 @@
           </main>
         </div>
 
-        <aside id="srcbe-news-drawer" class="srcbe-news-drawer" aria-hidden="true" aria-label="Negative news results">
+        <aside id="srcbe-news-drawer" class="srcbe-news-drawer" role="dialog" aria-modal="false" aria-hidden="true" aria-labelledby="srcbe-news-drawer-title">
           <div class="srcbe-drawer-head">
             <div>
               <p class="srcbe-kicker">Scan Results</p>
-              <h2>Negative News Scanner</h2>
+              <h2 id="srcbe-news-drawer-title">Negative News Scanner</h2>
             </div>
             <button class="srcbe-icon-button" id="srcbe-close-drawer" type="button" aria-label="Close news drawer">&times;</button>
           </div>
-          <p id="srcbe-drawer-status" class="srcbe-drawer-status">Ready to scan.</p>
+          <p id="srcbe-drawer-status" class="srcbe-drawer-status" role="status" aria-live="polite" aria-atomic="true">Ready to scan.</p>
           <button id="srcbe-retry-news-drawer" class="srcbe-inline-retry srcbe-inline-retry-hidden" type="button">Retry News Scan</button>
           <div id="srcbe-news-list" class="srcbe-news-list"></div>
         </aside>
@@ -207,7 +211,9 @@
 
   function cacheElements(root) {
     elements.root = root;
+    elements.shell = root.querySelector(".srcbe-shell");
     elements.query = root.querySelector("#srcbe-query");
+    elements.closeOverlayButton = root.querySelector("#srcbe-close-overlay");
     elements.candidatePanel = root.querySelector("#srcbe-candidate-panel");
     elements.candidateList = root.querySelector("#srcbe-candidate-list");
     elements.status = root.querySelector("#srcbe-status");
@@ -392,6 +398,7 @@
 
     isPickerOpen = true;
     elements.candidatePanel.classList.remove("srcbe-candidate-panel-hidden");
+    elements.candidateList.setAttribute("aria-expanded", "true");
   }
 
   function closeCandidatePicker() {
@@ -401,6 +408,8 @@
 
     isPickerOpen = false;
     elements.candidatePanel.classList.add("srcbe-candidate-panel-hidden");
+    elements.candidateList.setAttribute("aria-expanded", "false");
+    elements.candidateList.removeAttribute("aria-activedescendant");
     elements.candidateList.replaceChildren();
   }
 
@@ -416,11 +425,14 @@
       const title = document.createElement("span");
       const description = document.createElement("span");
       const isActive = index === activeCandidateIndex;
+      const itemId = `srcbe-candidate-option-${index}`;
 
       item.type = "button";
+      item.id = itemId;
       item.className = `srcbe-candidate-item${isActive ? " srcbe-candidate-item-active" : ""}`;
       item.setAttribute("role", "option");
       item.setAttribute("aria-selected", isActive ? "true" : "false");
+      item.tabIndex = isActive ? 0 : -1;
       item.addEventListener("click", () => {
         selectCandidate(index);
       });
@@ -436,6 +448,13 @@
     });
 
     elements.candidateList.replaceChildren(fragment);
+    const activeItem = elements.candidateList.querySelector(".srcbe-candidate-item-active");
+    if (activeItem) {
+      elements.candidateList.setAttribute("aria-activedescendant", activeItem.id);
+      if (isPickerOpen) {
+        activeItem.focus({ preventScroll: true });
+      }
+    }
   }
 
   function selectCandidate(index) {
@@ -858,13 +877,27 @@
   }
 
   function openNewsDrawer() {
+    if (!elements.newsDrawer.classList.contains("srcbe-is-open")) {
+      drawerReturnFocusElement = document.activeElement instanceof HTMLElement ? document.activeElement : elements.scanButton;
+    }
+
     elements.newsDrawer.classList.add("srcbe-is-open");
     elements.newsDrawer.setAttribute("aria-hidden", "false");
+
+    if (elements.closeDrawer) {
+      elements.closeDrawer.focus({ preventScroll: true });
+    }
   }
 
   function closeNewsDrawer() {
     elements.newsDrawer.classList.remove("srcbe-is-open");
     elements.newsDrawer.setAttribute("aria-hidden", "true");
+
+    if (drawerReturnFocusElement && document.documentElement.contains(drawerReturnFocusElement) && typeof drawerReturnFocusElement.focus === "function") {
+      drawerReturnFocusElement.focus({ preventScroll: true });
+    }
+
+    drawerReturnFocusElement = null;
   }
 
   function closeOverlay() {
@@ -882,6 +915,7 @@
 
     setTimeout(() => {
       removeExistingOverlay();
+      restorePreviousFocus();
     }, 240);
   }
 
@@ -893,7 +927,72 @@
     }
   }
 
+  function focusInitialOverlayControl() {
+    const target = elements.closeOverlayButton || elements.shell;
+
+    if (target && typeof target.focus === "function") {
+      target.focus({ preventScroll: true });
+    }
+  }
+
+  function restorePreviousFocus() {
+    if (previouslyFocusedElement && document.documentElement.contains(previouslyFocusedElement) && typeof previouslyFocusedElement.focus === "function") {
+      previouslyFocusedElement.focus({ preventScroll: true });
+    }
+
+    previouslyFocusedElement = null;
+  }
+
+  function trapOverlayFocus(event) {
+    if (!elements.root || !document.documentElement.contains(elements.root)) {
+      return;
+    }
+
+    const focusableElements = getFocusableElements(elements.root);
+
+    if (!focusableElements.length) {
+      event.preventDefault();
+      focusInitialOverlayControl();
+      return;
+    }
+
+    const firstElement = focusableElements[0];
+    const lastElement = focusableElements[focusableElements.length - 1];
+    const activeElement = document.activeElement;
+
+    if (event.shiftKey && (!activeElement || activeElement === firstElement || !elements.root.contains(activeElement))) {
+      event.preventDefault();
+      lastElement.focus({ preventScroll: true });
+      return;
+    }
+
+    if (!event.shiftKey && activeElement === lastElement) {
+      event.preventDefault();
+      firstElement.focus({ preventScroll: true });
+    }
+  }
+
+  function getFocusableElements(container) {
+    return Array.from(container.querySelectorAll([
+      "a[href]",
+      "button:not([disabled])",
+      "input:not([disabled])",
+      "select:not([disabled])",
+      "textarea:not([disabled])",
+      "[tabindex]:not([tabindex='-1'])"
+    ].join(","))).filter((element) => (
+      !element.hidden
+      && element.getAttribute("aria-hidden") !== "true"
+      && element.offsetParent !== null
+    ));
+  }
+
   function handleKeydown(event) {
+    if (event.key === "Tab") {
+      trapOverlayFocus(event);
+      return;
+    }
+
     if (isPickerOpen) {
       if (event.key === "ArrowDown") {
         event.preventDefault();
