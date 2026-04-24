@@ -37,6 +37,7 @@ function loadBackgroundHarness(options = {}) {
         onInstalled: { addListener() {} },
         onMessage: { addListener() {} }
       },
+      storage: options.storage,
       contextMenus: {
         removeAll(callback) {
           if (callback) {
@@ -111,6 +112,40 @@ test("dedupes concurrent summary requests before cache population", async () => 
   expect(first.title).toBe("OpenAI");
   expect(second.title).toBe("OpenAI");
   expect(fetchCount).toBe(1);
+});
+
+test("hydrates Wikidata entities from session storage before network", async () => {
+  let fetchCount = 0;
+  const sessionStore = {
+    "srcbe:wikidataEntity:q42": {
+      value: { id: "Q42", labels: { en: { value: "Douglas Adams" } } },
+      createdAt: Date.now()
+    }
+  };
+  const harness = loadBackgroundHarness({
+    fetch: async () => {
+      fetchCount += 1;
+      throw new Error("Network should not be used for warm session cache.");
+    },
+    storage: {
+      session: {
+        async get(key) {
+          return { [key]: sessionStore[key] };
+        },
+        async set(values) {
+          Object.assign(sessionStore, values);
+        },
+        async remove(key) {
+          delete sessionStore[key];
+        }
+      }
+    }
+  });
+
+  const entity = await harness.sandbox.fetchWikidataEntity("Q42");
+
+  expect(entity.id).toBe("Q42");
+  expect(fetchCount).toBe(0);
 });
 
 test("skips protected browser pages without injecting overlay assets", async () => {

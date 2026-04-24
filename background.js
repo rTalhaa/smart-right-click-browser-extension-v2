@@ -1036,6 +1036,14 @@ async function fetchWikidataEntity(entityId) {
     return wikidataCache.get(entityId);
   }
 
+  const sessionCacheKey = createSessionCacheKey("wikidataEntity", entityId);
+  const sessionEntity = await getSessionCacheValue(sessionCacheKey, CACHE_LIMITS.wikidata.ttlMs);
+
+  if (sessionEntity !== undefined) {
+    wikidataCache.set(entityId, sessionEntity);
+    return sessionEntity;
+  }
+
   return dedupeInFlight(`wikidata:entity:${entityId}`, async () => {
     if (wikidataCache.has(entityId)) {
       return wikidataCache.get(entityId);
@@ -1051,6 +1059,7 @@ async function fetchWikidataEntity(entityId) {
   const data = await response.json();
   const entity = data.entities && data.entities[entityId] ? data.entities[entityId] : null;
   wikidataCache.set(entityId, entity);
+  await setSessionCacheValue(sessionCacheKey, entity);
   return entity;
   });
 }
@@ -1062,6 +1071,7 @@ async function fetchWikidataLabels(ids) {
     return {};
   }
 
+  await hydrateLabelsFromSessionCache(uniqueIds);
   const uncachedIds = uniqueIds.filter((id) => !labelCache.has(id));
 
   if (uncachedIds.length) {
@@ -1089,11 +1099,12 @@ async function fetchWikidataLabels(ids) {
     const data = await response.json();
     const entities = data.entities || {};
 
-    stillUncachedIds.forEach((id) => {
+    for (const id of stillUncachedIds) {
       const item = entities[id];
       const label = item && item.labels && item.labels.en ? item.labels.en.value : id;
       labelCache.set(id, label);
-    });
+      await setSessionCacheValue(createSessionCacheKey("wikidataLabel", id), label);
+    }
     });
   }
 
@@ -1426,6 +1437,66 @@ function dedupeInFlight(key, factory) {
   inFlightRequests.set(key, request);
   debugLog("in-flight start", key);
   return request;
+}
+
+async function hydrateLabelsFromSessionCache(ids) {
+  await Promise.all(ids.map(async (id) => {
+    if (labelCache.has(id)) {
+      return;
+    }
+
+    const label = await getSessionCacheValue(createSessionCacheKey("wikidataLabel", id), CACHE_LIMITS.label.ttlMs);
+
+    if (label !== undefined) {
+      labelCache.set(id, label);
+    }
+  }));
+}
+
+function createSessionCacheKey(namespace, key) {
+  return `srcbe:${namespace}:${normalizeCacheKey(key)}`;
+}
+
+async function getSessionCacheValue(key, ttlMs) {
+  if (!chrome.storage || !chrome.storage.session) {
+    return undefined;
+  }
+
+  try {
+    const data = await chrome.storage.session.get(key);
+    const entry = data ? data[key] : null;
+
+    if (!entry || Date.now() - entry.createdAt > ttlMs) {
+      if (entry) {
+        await chrome.storage.session.remove(key);
+      }
+
+      return undefined;
+    }
+
+    debugLog("session cache hit", key);
+    return entry.value;
+  } catch (error) {
+    console.warn("Unable to read session cache.", error);
+    return undefined;
+  }
+}
+
+async function setSessionCacheValue(key, value) {
+  if (!chrome.storage || !chrome.storage.session) {
+    return;
+  }
+
+  try {
+    await chrome.storage.session.set({
+      [key]: {
+        value,
+        createdAt: Date.now()
+      }
+    });
+  } catch (error) {
+    console.warn("Unable to write session cache.", error);
+  }
 }
 
 function createBoundedCache(name, options) {

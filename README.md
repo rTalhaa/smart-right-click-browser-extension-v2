@@ -170,6 +170,7 @@ npm run dev:news-proxy
 - Coverage scanning is optional and manually triggered; when used, selected text and filters are sent to your configured news proxy.
 - The extension should not ship provider API keys. Use the backend proxy for production/provider calls.
 - The extension does not persist selected text history unless a future local-history feature is explicitly enabled.
+- Wikidata entity and label cache entries may use `chrome.storage.session` for short-lived performance across service-worker restarts; arbitrary selected-text summaries are kept in memory only.
 
 ## Automated Tests
 
