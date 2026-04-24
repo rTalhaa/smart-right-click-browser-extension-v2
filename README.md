@@ -187,6 +187,17 @@ npm test
 
 The suite covers candidate picker behavior, summary/card rendering, news loading/success/empty/error/retry states, and protected-page no-op behavior without requiring live API keys.
 
+## Packaging
+
+Run the release checks and package script before trusted distribution:
+
+```sh
+npm test
+npm run package
+```
+
+See [RELEASE.md](RELEASE.md) for permission justifications, store-readiness checks, and package contents.
+
 ## Validation Checklist
 
 - Context menu appears only on selected text

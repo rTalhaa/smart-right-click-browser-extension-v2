@@ -5,6 +5,7 @@
   "type": "commonjs",
   "scripts": {
     "dev:news-proxy": "node server/newsProxy.js",
+    "package": "powershell -ExecutionPolicy Bypass -File scripts/package-extension.ps1",
     "test": "playwright test",
     "test:smoke": "playwright test tests/overlay.spec.js tests/background.spec.js"
   },
