@@ -164,7 +164,7 @@ test("skips protected browser pages without injecting overlay assets", async () 
   expect(harness.calls.warnings[0][0]).toContain("Overlay injection skipped");
 });
 
-test("injects the overlay on normal http pages", async () => {
+test("injects the overlay content script on normal http pages", async () => {
   const harness = loadBackgroundHarness();
 
   harness.clickContextMenu(
@@ -174,7 +174,7 @@ test("injects the overlay on normal http pages", async () => {
 
   await new Promise((resolve) => setTimeout(resolve, 0));
 
-  expect(harness.calls.insertCSS).toHaveLength(1);
+  expect(harness.calls.insertCSS).toEqual([]);
   expect(harness.calls.executeScript).toHaveLength(1);
   expect(harness.calls.sendMessage).toHaveLength(1);
   expect(harness.calls.sendMessage[0].payload.type).toBe("SMART_RIGHT_CLICK_SHOW_OVERLAY");
