@@ -19,6 +19,7 @@
 
   const ROOT_ID = "smart-right-click-overlay-root";
   const NO_SUMMARY_MESSAGE = "No Wikipedia summary found for this selection.";
+  let overlayCssPromise = null;
   const elements = {};
   let currentPayload = null;
   let latestEntityQueryText = "";
@@ -50,7 +51,7 @@
   });
 
   function renderOverlay(payload) {
-    previouslyFocusedElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    previouslyFocusedElement = getDeepActiveElement() instanceof HTMLElement ? getDeepActiveElement() : null;
     removeExistingOverlay();
     resetCandidateState();
     latestSummaryData = null;
@@ -61,11 +62,19 @@
 
     const root = document.createElement("div");
     root.id = ROOT_ID;
-    root.innerHTML = buildOverlayMarkup(payload);
-    document.documentElement.append(root);
+    applyHostIsolationStyles(root);
 
-    cacheElements(root);
-    wireEvents(root);
+    const shadowRoot = root.attachShadow({ mode: "open" });
+    const style = document.createElement("style");
+    const template = document.createElement("template");
+
+    template.innerHTML = buildOverlayMarkup(payload);
+    shadowRoot.append(style, template.content);
+    document.documentElement.append(root);
+    applyShadowOverlayStyles(style);
+
+    cacheElements(root, shadowRoot);
+    wireEvents(shadowRoot);
     applyQueryTheme(payload.text);
 
     requestAnimationFrame(() => {
@@ -211,36 +220,85 @@
     `;
   }
 
-  function cacheElements(root) {
+  function applyHostIsolationStyles(root) {
+    root.style.setProperty("all", "initial", "important");
+    root.style.setProperty("position", "fixed", "important");
+    root.style.setProperty("inset", "0", "important");
+    root.style.setProperty("display", "block", "important");
+    root.style.setProperty("width", "100vw", "important");
+    root.style.setProperty("height", "100vh", "important");
+    root.style.setProperty("z-index", "2147483647", "important");
+    root.style.setProperty("pointer-events", "auto", "important");
+  }
+
+  function applyShadowOverlayStyles(styleElement) {
+    loadOverlayCss()
+      .then((cssText) => {
+        if (cssText) {
+          styleElement.textContent = scopeOverlayCss(cssText);
+        }
+      })
+      .catch((error) => {
+        console.warn("Unable to load isolated overlay styles.", error);
+      });
+  }
+
+  function loadOverlayCss() {
+    if (!overlayCssPromise) {
+      overlayCssPromise = resolveOverlayCssText();
+    }
+
+    return overlayCssPromise;
+  }
+
+  function resolveOverlayCssText() {
+    if (typeof window.__srcbeOverlayCss === "string") {
+      return Promise.resolve(window.__srcbeOverlayCss);
+    }
+
+    if (chrome.runtime && typeof chrome.runtime.getURL === "function" && typeof fetch === "function") {
+      return fetch(chrome.runtime.getURL("overlay.css"))
+        .then((response) => (response.ok ? response.text() : ""));
+    }
+
+    return Promise.resolve("");
+  }
+
+  function scopeOverlayCss(cssText) {
+    return String(cssText || "").replace(new RegExp(`#${ROOT_ID}`, "g"), ":host");
+  }
+
+  function cacheElements(root, shadowRoot) {
     elements.root = root;
-    elements.shell = root.querySelector(".srcbe-shell");
-    elements.query = root.querySelector("#srcbe-query");
-    elements.closeOverlayButton = root.querySelector("#srcbe-close-overlay");
-    elements.candidatePanel = root.querySelector("#srcbe-candidate-panel");
-    elements.candidateList = root.querySelector("#srcbe-candidate-list");
-    elements.status = root.querySelector("#srcbe-status");
-    elements.retryEntityButton = root.querySelector("#srcbe-retry-entity");
-    elements.cardImage = root.querySelector("#srcbe-card-image");
-    elements.imageFallback = root.querySelector("#srcbe-image-fallback");
-    elements.dataBody = root.querySelector("#srcbe-data-body");
-    elements.descriptionTitle = root.querySelector("#srcbe-description-title");
-    elements.copySummaryButton = root.querySelector("#srcbe-copy-summary");
-    elements.openWikiButton = root.querySelector("#srcbe-open-wiki");
-    elements.rescanNewsButton = root.querySelector("#srcbe-rescan-news");
-    elements.actionFeedback = root.querySelector("#srcbe-action-feedback");
-    elements.descriptionText = root.querySelector("#srcbe-description-text");
-    elements.scanButton = root.querySelector("#srcbe-scan-button");
-    elements.rangeButtons = root.querySelectorAll(".srcbe-range-button");
-    elements.qualityToggle = root.querySelector("#srcbe-quality-toggle");
-    elements.newsFiltersActive = root.querySelector("#srcbe-news-filters-active");
-    elements.newsStatus = root.querySelector("#srcbe-news-status");
-    elements.retryNewsButton = root.querySelector("#srcbe-retry-news");
-    elements.resultCount = root.querySelector("#srcbe-result-count");
-    elements.newsDrawer = root.querySelector("#srcbe-news-drawer");
-    elements.closeDrawer = root.querySelector("#srcbe-close-drawer");
-    elements.drawerStatus = root.querySelector("#srcbe-drawer-status");
-    elements.retryNewsDrawerButton = root.querySelector("#srcbe-retry-news-drawer");
-    elements.newsList = root.querySelector("#srcbe-news-list");
+    elements.shadowRoot = shadowRoot;
+    elements.shell = shadowRoot.querySelector(".srcbe-shell");
+    elements.query = shadowRoot.querySelector("#srcbe-query");
+    elements.closeOverlayButton = shadowRoot.querySelector("#srcbe-close-overlay");
+    elements.candidatePanel = shadowRoot.querySelector("#srcbe-candidate-panel");
+    elements.candidateList = shadowRoot.querySelector("#srcbe-candidate-list");
+    elements.status = shadowRoot.querySelector("#srcbe-status");
+    elements.retryEntityButton = shadowRoot.querySelector("#srcbe-retry-entity");
+    elements.cardImage = shadowRoot.querySelector("#srcbe-card-image");
+    elements.imageFallback = shadowRoot.querySelector("#srcbe-image-fallback");
+    elements.dataBody = shadowRoot.querySelector("#srcbe-data-body");
+    elements.descriptionTitle = shadowRoot.querySelector("#srcbe-description-title");
+    elements.copySummaryButton = shadowRoot.querySelector("#srcbe-copy-summary");
+    elements.openWikiButton = shadowRoot.querySelector("#srcbe-open-wiki");
+    elements.rescanNewsButton = shadowRoot.querySelector("#srcbe-rescan-news");
+    elements.actionFeedback = shadowRoot.querySelector("#srcbe-action-feedback");
+    elements.descriptionText = shadowRoot.querySelector("#srcbe-description-text");
+    elements.scanButton = shadowRoot.querySelector("#srcbe-scan-button");
+    elements.rangeButtons = shadowRoot.querySelectorAll(".srcbe-range-button");
+    elements.qualityToggle = shadowRoot.querySelector("#srcbe-quality-toggle");
+    elements.newsFiltersActive = shadowRoot.querySelector("#srcbe-news-filters-active");
+    elements.newsStatus = shadowRoot.querySelector("#srcbe-news-status");
+    elements.retryNewsButton = shadowRoot.querySelector("#srcbe-retry-news");
+    elements.resultCount = shadowRoot.querySelector("#srcbe-result-count");
+    elements.newsDrawer = shadowRoot.querySelector("#srcbe-news-drawer");
+    elements.closeDrawer = shadowRoot.querySelector("#srcbe-close-drawer");
+    elements.drawerStatus = shadowRoot.querySelector("#srcbe-drawer-status");
+    elements.retryNewsDrawerButton = shadowRoot.querySelector("#srcbe-retry-news-drawer");
+    elements.newsList = shadowRoot.querySelector("#srcbe-news-list");
     enforceCardImageStyles();
   }
 
@@ -973,7 +1031,7 @@
 
   function openNewsDrawer() {
     if (!elements.newsDrawer.classList.contains("srcbe-is-open")) {
-      drawerReturnFocusElement = document.activeElement instanceof HTMLElement ? document.activeElement : elements.scanButton;
+      drawerReturnFocusElement = getDeepActiveElement() instanceof HTMLElement ? getDeepActiveElement() : elements.scanButton;
     }
 
     elements.newsDrawer.classList.add("srcbe-is-open");
@@ -1054,7 +1112,7 @@
 
     const firstElement = focusableElements[0];
     const lastElement = focusableElements[focusableElements.length - 1];
-    const activeElement = document.activeElement;
+    const activeElement = getDeepActiveElement();
 
     if (event.shiftKey && (!activeElement || activeElement === firstElement || !focusContainer.contains(activeElement))) {
       event.preventDefault();
@@ -1083,6 +1141,16 @@
     }
 
     focusInitialOverlayControl();
+  }
+
+  function getDeepActiveElement() {
+    const activeElement = document.activeElement;
+
+    if (activeElement && activeElement.shadowRoot && activeElement.shadowRoot.activeElement) {
+      return activeElement.shadowRoot.activeElement;
+    }
+
+    return activeElement;
   }
 
   function getFocusableElements(container) {

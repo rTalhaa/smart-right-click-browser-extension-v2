@@ -1,12 +1,31 @@
+const fs = require("fs");
 const path = require("path");
 const { test, expect } = require("@playwright/test");
 
 const rootDir = path.resolve(__dirname, "..");
 const contentScriptPath = path.join(rootDir, "contentScript.js");
 const overlayCssPath = path.join(rootDir, "overlay.css");
+const overlayCssText = fs.readFileSync(overlayCssPath, "utf8");
 
-async function bootOverlayHarness(page, responses) {
+async function bootOverlayHarness(page, responses, options = {}) {
   await page.setContent(`
+    ${options.hostileCss ? `
+      <style>
+        * { all: unset !important; }
+        div, section, article, aside, main, header, button, a, p, h1, h2, span {
+          display: none !important;
+          position: static !important;
+          z-index: 1 !important;
+          color: transparent !important;
+          font-size: 1px !important;
+        }
+        #smart-right-click-overlay-root {
+          display: none !important;
+          opacity: 0 !important;
+          pointer-events: none !important;
+        }
+      </style>
+    ` : ""}
     <main>
       <button id="before-overlay">Before overlay</button>
       <p>Local test page for Smart Right-Click overlay.</p>
@@ -16,6 +35,7 @@ async function bootOverlayHarness(page, responses) {
     window.__srcbeRuntimeListeners = [];
     window.__srcbeMessages = [];
     window.__srcbeResponses = {};
+    window.__srcbeOverlayCss = "";
     window.chrome = {
       runtime: {
         onMessage: {
@@ -42,7 +62,9 @@ async function bootOverlayHarness(page, responses) {
   await page.evaluate((nextResponses) => {
     window.__srcbeResponses = nextResponses;
   }, responses);
-  await page.addStyleTag({ path: overlayCssPath });
+  await page.evaluate((cssText) => {
+    window.__srcbeOverlayCss = cssText;
+  }, overlayCssText);
   await page.addScriptTag({ path: contentScriptPath });
 }
 
@@ -215,4 +237,29 @@ test("renders news loading, success, empty, error, and retry states", async ({ p
   await page.locator("#srcbe-retry-news").click();
   await expect(page.locator("#srcbe-news-status")).toContainText("Fetched via NewsAPI API");
   await expect(page.locator("#srcbe-news-list .srcbe-article")).toHaveCount(1);
+});
+
+test("keeps the overlay usable inside Shadow DOM on hostile host pages", async ({ page }) => {
+  await bootOverlayHarness(page, {
+    SMART_RIGHT_CLICK_SEARCH_CANDIDATES: { ok: true, data: { shouldShowPicker: false, candidates: [] } },
+    SMART_RIGHT_CLICK_GET_ENTITY: entityResponse("OpenAI")
+  }, { hostileCss: true });
+
+  await showOverlay(page, "OpenAI");
+
+  const hostState = await page.locator("#smart-right-click-overlay-root").evaluate((host) => ({
+    hasShadowRoot: Boolean(host.shadowRoot),
+    display: getComputedStyle(host).display,
+    position: getComputedStyle(host).position,
+    zIndex: getComputedStyle(host).zIndex
+  }));
+
+  expect(hostState).toEqual({
+    hasShadowRoot: true,
+    display: "block",
+    position: "fixed",
+    zIndex: "2147483647"
+  });
+  await expect(page.locator("#srcbe-description-title")).toHaveText("OpenAI");
+  await expect(page.locator("#srcbe-scan-button")).toBeVisible();
 });

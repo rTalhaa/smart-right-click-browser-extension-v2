@@ -6,7 +6,7 @@
   V2 flow:
   1) User highlights text and chooses "Analyze Selection".
   2) We capture info.selectionText from the context menu event.
-  3) We inject contentScript.js + overlay.css into the active tab.
+  3) We inject contentScript.js into the active tab.
   4) The content overlay asks this service worker for Wikipedia/Wikidata/news data.
 
   Why fetch from the service worker:
@@ -168,16 +168,10 @@ async function showOverlayInTab(tab, payload) {
   }
 
   try {
-    await Promise.all([
-      chrome.scripting.insertCSS({
-        target: { tabId: tab.id },
-        files: ["overlay.css"]
-      }),
-      chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        files: ["contentScript.js"]
-      })
-    ]);
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ["contentScript.js"]
+    });
 
     await chrome.tabs.sendMessage(tab.id, {
       type: "SMART_RIGHT_CLICK_SHOW_OVERLAY",

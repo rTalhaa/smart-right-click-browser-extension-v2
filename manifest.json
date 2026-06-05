@@ -19,6 +19,17 @@
   "optional_host_permissions": [
     "https://*/*"
   ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "overlay.css"
+      ],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ]
+    }
+  ],
   "background": {
     "service_worker": "background.js"
   },

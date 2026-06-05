@@ -31,10 +31,6 @@ test("loads the unpacked MV3 extension and injects overlay assets on a permitted
       const tabs = await chrome.tabs.query({ url: tabUrl });
       const tab = tabs[0];
 
-      await chrome.scripting.insertCSS({
-        target: { tabId: tab.id },
-        files: ["overlay.css"]
-      });
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         files: ["contentScript.js"]
